@@ -34,44 +34,7 @@ jobs:
       - name: Build executable
         run: python build.py
       - name: Verify packaged app
-        shell: pwsh
-        run: |
-          $smokeDir = Join-Path $env:RUNNER_TEMP 'homefinance-smoke'
-          New-Item -ItemType Directory -Path $smokeDir | Out-Null
-          Copy-Item dist/HomeFinance.exe $smokeDir
-          $stdout = Join-Path $smokeDir 'stdout.log'
-          $stderr = Join-Path $smokeDir 'stderr.log'
-          $process = Start-Process (Join-Path $smokeDir 'HomeFinance.exe') -WorkingDirectory $smokeDir `
-            -ArgumentList '--no-browser' -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
-          try {
-            $deadline = [DateTime]::UtcNow.AddMinutes(3)
-            do {
-              $process.Refresh()
-              if ($process.HasExited) { break }
-              if ((Get-Content -Raw $stdout) -match 'http://127\.0\.0\.1:\d+') {
-                $baseUrl = $Matches[0]
-                try {
-                  $health = Invoke-RestMethod "$baseUrl/api/health" -TimeoutSec 3
-                  $home = Invoke-WebRequest $baseUrl -TimeoutSec 3
-                  if ($health.status -eq 'ok' -and $home.Content -match '/assets/' -and
-                      (Test-Path (Join-Path $smokeDir 'data/finance.db'))) {
-                    Write-Host 'Packaged API and React app are responding.'
-                    return
-                  }
-                } catch {
-                  Write-Host 'Waiting for the packaged server.'
-                }
-              }
-              Start-Sleep -Seconds 1
-            } while ([DateTime]::UtcNow -lt $deadline)
-            Get-Content $stdout, $stderr
-            throw 'The packaged API and React app did not start.'
-          } finally {
-            $process.Refresh()
-            if (!$process.HasExited) {
-              taskkill.exe /PID $process.Id /T /F
-            }
-          }
+        run: python scripts/smoke_exe.py dist/HomeFinance.exe
       - name: Write SHA-256 checksum
         shell: pwsh
         run: |
