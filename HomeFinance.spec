@@ -21,13 +21,14 @@ hiddenimports = (
     collect_submodules("uvicorn")
     + collect_submodules("backend")
     + collect_submodules("modules")
-    + ["h11", "httptools", "websockets", "anyio", "email_validator"]
+    + ["h11", "httptools", "websockets", "anyio", "email_validator", "openpyxl"]
 )
 
 # Read-only resources shipped inside the exe (extracted to sys._MEIPASS at run).
 datas = [
     ("web/dist", "web/dist"),
     ("docs/USER_GUIDE.html", "docs"),
+    ("csv_formats.md", "."),
 ]
 
 # Exclusions. The app's only heavy runtime dep is pandas (+numpy) for analytics;
