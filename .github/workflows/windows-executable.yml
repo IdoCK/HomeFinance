@@ -42,18 +42,19 @@ jobs:
           $stdout = Join-Path $smokeDir 'stdout.log'
           $stderr = Join-Path $smokeDir 'stderr.log'
           $process = Start-Process (Join-Path $smokeDir 'HomeFinance.exe') -WorkingDirectory $smokeDir `
-            -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+            -ArgumentList '--no-browser' -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
           try {
             $deadline = [DateTime]::UtcNow.AddMinutes(3)
             do {
               $process.Refresh()
               if ($process.HasExited) { break }
-              $baseUrl = [regex]::Match(([string]([string](Get-Content -Raw $stdout))), 'http://127\.0\.0\.1:\d+').Value
+              $baseUrl = [regex]::Match(([string](Get-Content -Raw $stdout)), 'http://127\.0\.0\.1:\d+').Value
               if ($baseUrl) {
                 try {
                   $health = Invoke-RestMethod "$baseUrl/api/health" -TimeoutSec 3
                   $home = Invoke-WebRequest $baseUrl -TimeoutSec 3
-                  if ($health.status -eq 'ok' -and $home.Content -match '/assets/') {
+                  if ($health.status -eq 'ok' -and $home.Content -match '/assets/' -and
+                      (Test-Path (Join-Path $smokeDir 'data/finance.db'))) {
                     Write-Host 'Packaged API and React app are responding.'
                     return
                   }
@@ -75,7 +76,7 @@ jobs:
         shell: pwsh
         run: |
           $hash = (Get-FileHash dist/HomeFinance.exe -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  HomeFinance.exe" | Set-Content dist/SHA256SUMS.txt
+          "$hash  HomeFinance.exe`n" | Set-Content dist/SHA256SUMS.txt -NoNewline -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
           name: HomeFinance-Windows
@@ -103,7 +104,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          if [[ "$(gh api "repos/$GH_REPO/branches/main" --jq .commit.sha)" != "$GITHUB_SHA" ]]; then
+          latest_sha=$(gh api "repos/$GH_REPO/branches/main" --jq .commit.sha)
+          if [[ "$latest_sha" != "$GITHUB_SHA" ]]; then
             echo 'A newer main commit is available. Skipping publication for this commit.'
             exit 0
           fi
