@@ -12,7 +12,8 @@ import httpx
 
 
 def verify(executable: Path) -> None:
-    with tempfile.TemporaryDirectory(prefix="homefinance-smoke-") as directory:
+    # Windows can hold an executable open briefly after its process tree exits.
+    with tempfile.TemporaryDirectory(prefix="homefinance-smoke-", ignore_cleanup_errors=True) as directory:
         install = Path(directory)
         app = install / "HomeFinance.exe"
         shutil.copy2(executable, app)
