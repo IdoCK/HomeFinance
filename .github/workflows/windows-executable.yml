@@ -48,8 +48,8 @@ jobs:
             do {
               $process.Refresh()
               if ($process.HasExited) { break }
-              $baseUrl = [regex]::Match(([string](Get-Content -Raw $stdout)), 'http://127\.0\.0\.1:\d+').Value
-              if ($baseUrl) {
+              if ((Get-Content -Raw $stdout) -match 'http://127\.0\.0\.1:\d+') {
+                $baseUrl = $Matches[0]
                 try {
                   $health = Invoke-RestMethod "$baseUrl/api/health" -TimeoutSec 3
                   $home = Invoke-WebRequest $baseUrl -TimeoutSec 3
