@@ -1,0 +1,90 @@
+name: Windows executable
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install build dependencies
+        run: |
+          python -m pip install -r requirements.txt
+          npm --prefix web ci
+      - name: Build executable
+        run: python build.py
+      - name: Verify packaged app
+        run: python scripts/smoke_exe.py dist/HomeFinance.exe
+      - name: Write SHA-256 checksum
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash dist/HomeFinance.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  HomeFinance.exe`n" | Set-Content dist/SHA256SUMS.txt -NoNewline -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HomeFinance-Windows
+          path: |
+            dist/HomeFinance.exe
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: windows-release
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: HomeFinance-Windows
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          latest_sha=$(gh api "repos/$GH_REPO/branches/main" --jq .commit.sha)
+          if [[ "$latest_sha" != "$GITHUB_SHA" ]]; then
+            echo 'A newer main commit is available. Skipping publication for this commit.'
+            exit 0
+          fi
+
+          tag="windows-$GITHUB_SHA"
+          if draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
+            if [[ "$draft" == 'false' ]]; then
+              echo 'This commit already has a published release.'
+              exit 0
+            fi
+          else
+            gh release create "$tag" --target "$GITHUB_SHA" --draft \
+              --title "HomeFinance for Windows (${GITHUB_SHA:0:7})" \
+              --notes 'Download HomeFinance.exe. To update, close HomeFinance and replace the executable in the same folder. Keep the existing data folder beside it.'
+          fi
+
+          sha256sum --check SHA256SUMS.txt
+          gh release upload "$tag" HomeFinance.exe SHA256SUMS.txt --clobber
+          gh release edit "$tag" --draft=false --latest

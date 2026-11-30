@@ -1,5 +1,7 @@
 # HomeFinance
 
+**[Download for Windows](https://github.com/IdoCK/HomeFinance/releases/latest/download/HomeFinance.exe)**
+
 This is the initial public release of HomeFinance following private development. The public snapshot contains the application, tests, example CSVs, build configuration, and user guide; internal planning notes and session history are outside its scope.
 
 HomeFinance is a local household finance dashboard for turning bank, card, and shopping exports into a shared view of spending, budgets, savings goals, and net worth.
@@ -27,6 +29,12 @@ Browser → React / TypeScript / Vite frontend (web/)
 ```
 
 FastAPI serves the built frontend from `web/dist`. During development, Vite proxies `/api` requests to the Python server. The older Streamlit interface remains in `app.py`; the React interface is the primary entry point. The portable [user guide](docs/USER_GUIDE.html) is included in `docs/`.
+
+## Install or update on Windows
+
+Download `HomeFinance.exe`, put it in a folder you can write to, and double-click it. GitHub Actions builds the executable from public `main` and publishes it to [GitHub Releases](https://github.com/IdoCK/HomeFinance/releases). The download includes the Python runtime and the web interface.
+
+To update, close HomeFinance, back up the `data` folder, and replace `HomeFinance.exe` in the same folder. Keep your existing `data` folder beside the new executable.
 
 ## Setup
 
