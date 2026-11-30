@@ -39,3 +39,17 @@ test("renders an empty state when fewer than two people", async () => {
   render(<PeopleTab filters={{}} />);
   await waitFor(() => expect(screen.getByText(/Need two people/)).toBeInTheDocument());
 });
+
+test("keeps Aviv terracotta and Ido blue when the API returns Aviv first", async () => {
+  getOverlap.mockResolvedValue({
+    available: true,
+    a: { id: 1, name: "Aviv", spend: 60, categories: 1 },
+    b: { id: 2, name: "Ido", spend: 100, categories: 1 },
+    shared: 1,
+    rows: [{ category: "Food", a: 60, b: 100, diff: -40, shared: true }],
+  });
+  render(<PeopleTab filters={{}} />);
+  const aviv = await screen.findByText("Aviv");
+  expect(aviv.querySelector("[data-swatch]")).toHaveStyle({ background: "var(--persona-spouse)" });
+  expect(screen.getByText("Ido").querySelector("[data-swatch]")).toHaveStyle({ background: "var(--persona-you)" });
+});

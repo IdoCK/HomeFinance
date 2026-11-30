@@ -69,7 +69,7 @@ test("setBudget PUTs person_id + category + amount", async () => {
   const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
   expect(url).toBe("/api/budgets");
   expect(init.method).toBe("PUT");
-  expect(JSON.parse(init.body as string)).toEqual({ person_id: 1, category: "Rent", amount: 2000 });
+  expect(JSON.parse(init.body as string)).toEqual({ person_id: 1, category: "Rent", amount: 2000, currency: 'USD' });
 });
 
 test("deleteBudget DELETEs by id", async () => {
@@ -138,7 +138,7 @@ test("addAccount POSTs derived is_asset", async () => {
   const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
   expect(url).toBe("/api/networth/accounts");
   expect(init.method).toBe("POST");
-  expect(JSON.parse(init.body as string)).toEqual({ person_id: 1, name: "Vanguard", kind: "investment", is_asset: true, balance: 25000 });
+  expect(JSON.parse(init.body as string)).toEqual({ person_id: 1, name: "Vanguard", kind: "investment", is_asset: true, balance: 25000, currency: 'USD' });
 });
 
 test("updateAccountBalance PATCHes balance", async () => {

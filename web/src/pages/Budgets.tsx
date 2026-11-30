@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { pillStyle as pill } from "@/lib/ui";
 import { getBudgets, getBudgetSummary, setBudget, deleteBudget, type Budget, type BudgetSummary } from "@/lib/api";
 import { usePersona } from "@/lib/persona";
 import { useCurrency } from "@/lib/currency";
 import { Money } from "@/components/money";
+import { Loading } from "@/components/loading";
+import { FinancialUnavailable } from "@/components/financial-unavailable";
 
 const STATUS_COLOR: Record<Budget["status"], string> = {
   on_track: "var(--persona)",
@@ -66,25 +68,32 @@ function Rollup({ summary }: { summary: BudgetSummary }) {
 export default function Budgets() {
   const { personId, label } = usePersona();
   const { currency } = useCurrency();
-  const [budgets, setBudgets] = useState<Budget[]>([]);
-  const [summary, setSummary] = useState<BudgetSummary | null>(null);
+  const scope = `${personId ?? 'household'}:${currency}`;
+  const [result, setResult] = useState<{ scope: string; budgets: Budget[]; summary: BudgetSummary | null; error: boolean } | null>(null);
+  const budgets = result?.scope === scope ? result.budgets : [];
+  const summary = result?.scope === scope ? result.summary : null;
+  const error = result?.scope === scope && result.error;
+  const loading = result?.scope !== scope;
+  const request = useRef(0);
   const [adding, setAdding] = useState(false);
   const [newCat, setNewCat] = useState("");
   const [newAmt, setNewAmt] = useState("");
 
   const load = useCallback(
     () => {
-      getBudgets({ personId, display: currency }).then(setBudgets).catch(() => setBudgets([]));
-      getBudgetSummary({ personId, display: currency }).then(setSummary).catch(() => setSummary(null));
+      const version = ++request.current;
+      return Promise.all([getBudgets({ personId, display: currency }), getBudgetSummary({ personId, display: currency })])
+        .then(([budgets, summary]) => { if (request.current === version) setResult({ scope, budgets, summary, error: false }); })
+        .catch(() => { if (request.current === version) setResult({ scope, budgets: [], summary: null, error: true }); });
     },
-    [personId, currency],
+    [personId, currency, scope],
   );
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); return () => { request.current += 1; }; }, [load]);
 
   const commitCap = (b: Budget, value: string) => {
     const amount = Number(value);
     if (Number.isFinite(amount) && amount >= 0 && amount !== b.budget) {
-      setBudget({ personId, category: b.category, amount }).then(load);
+      setBudget({ personId, category: b.category, amount, currency }).then(load);
     }
   };
 
@@ -94,7 +103,7 @@ export default function Budgets() {
     const amount = Number(newAmt);
     const category = newCat.trim();
     if (category && Number.isFinite(amount) && amount >= 0) {
-      setBudget({ personId, category, amount }).then(() => {
+      setBudget({ personId, category, amount, currency }).then(() => {
         setNewCat(""); setNewAmt(""); setAdding(false); load();
       });
     }
@@ -109,7 +118,9 @@ export default function Budgets() {
 
       {summary && summary.total_budgeted > 0 && <Rollup summary={summary} />}
 
-      {budgets.length === 0 && !adding && (
+      {error && <FinancialUnavailable retry={load} />}
+      {loading && <Loading rows={2} />}
+      {budgets.length === 0 && !adding && !error && !loading && (
         <section className="frosted-card" style={{ padding: 32, textAlign: "center", color: "var(--fl-muted)" }}>
           No budgets yet. Set a monthly cap for a category to track it.
         </section>
@@ -123,6 +134,7 @@ export default function Budgets() {
               <span style={{ marginLeft: "auto", fontVariantNumeric: "tabular-nums" }}>
                 <Money value={b.spent} /> <span style={{ color: "var(--fl-muted)" }}>/</span>{" "}
                 <input
+                  key={`${b.id}-${currency}-${b.budget}`}
                   type="number"
                   defaultValue={b.budget}
                   aria-label={`Monthly cap for ${b.category}`}
@@ -149,6 +161,7 @@ export default function Budgets() {
         ))}
       </div>
 
+      <p className="calm-note">Amounts entered here are in {currency}.</p>
       {adding ? (
         <section className="frosted-card" style={{ padding: 20, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <input placeholder="Category" value={newCat} onChange={(e) => setNewCat(e.target.value)} style={pill} />

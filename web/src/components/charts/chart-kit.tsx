@@ -166,7 +166,7 @@ export function SrDataTable({
   valueFormat: (n: number) => string;
 }): ReactNode {
   return (
-    <table style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap", border: 0 }}>
+    <div className="sr-only"><table>
       <caption>{caption}</caption>
       <thead>
         <tr>
@@ -186,6 +186,6 @@ export function SrDataTable({
           </tr>
         ))}
       </tbody>
-    </table>
+    </table></div>
   );
 }

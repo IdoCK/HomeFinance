@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, FiniteFloat, Field
 from typing import Optional
 
 
@@ -14,15 +14,15 @@ class TransactionUpdate(BaseModel):
 class BudgetUpsert(BaseModel):
     person_id: Optional[int] = None
     category: str
-    amount: float
+    amount: FiniteFloat
     currency: str = "USD"
 
 
 class GoalCreate(BaseModel):
     person_id: Optional[int] = None
     name: str
-    target_amount: float
-    saved_amount: float = 0
+    target_amount: FiniteFloat
+    saved_amount: FiniteFloat = 0
     target_date: Optional[str] = None
     horizon: str = "short"
     notes: str = ""
@@ -30,7 +30,8 @@ class GoalCreate(BaseModel):
 
 
 class GoalSavedUpdate(BaseModel):
-    saved_amount: float
+    saved_amount: FiniteFloat
+    currency: Optional[str] = None
 
 
 class GoalNotesUpdate(BaseModel):
@@ -42,17 +43,17 @@ class AccountCreate(BaseModel):
     name: str
     kind: str
     is_asset: bool
-    balance: float = 0
+    balance: FiniteFloat = 0
     currency: str = "USD"
 
 
 class AccountBalanceUpdate(BaseModel):
-    balance: float
+    balance: FiniteFloat
 
 
 class AccountSnapshotCreate(BaseModel):
     date: str
-    balance: float
+    balance: FiniteFloat
 
 
 class PopulateFromStatements(BaseModel):
@@ -106,7 +107,7 @@ class FxRateUpsert(BaseModel):
     rate_date: str
     base: str = "USD"
     quote: str = "ILS"
-    rate: float
+    rate: FiniteFloat = Field(gt=0)
 
 
 class FxRefresh(BaseModel):
@@ -119,7 +120,7 @@ class FxDisplayRate(BaseModel):
     """Manual set of the single global display rate (no per-date dimension)."""
     base: str = "USD"
     quote: str = "ILS"
-    rate: float
+    rate: FiniteFloat = Field(gt=0)
 
 
 class FxDisplayRefresh(BaseModel):

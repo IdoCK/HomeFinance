@@ -102,7 +102,7 @@ export default function Goals() {
   const commitSaved = (g: Goal, value: string) => {
     const amount = Number(value);
     if (Number.isFinite(amount) && amount >= 0 && amount !== g.saved_amount) {
-      updateGoalSaved(g.id, amount).then(load);
+      updateGoalSaved(g.id, amount, currency).then(load);
     }
   };
   const remove = (g: Goal) => deleteGoal(g.id).then(load);
@@ -113,7 +113,7 @@ export default function Goals() {
     const targetAmount = Number(target);
     const nm = name.trim();
     if (nm && Number.isFinite(targetAmount) && targetAmount > 0) {
-      addGoal({ personId, name: nm, targetAmount, targetDate: targetDate || undefined, horizon, notes: notes.trim() || undefined }).then(() => {
+      addGoal({ personId, name: nm, targetAmount, targetDate: targetDate || undefined, horizon, notes: notes.trim() || undefined, currency }).then(() => {
         setName(""); setTarget(""); setTargetDate(""); setHorizon("short"); setNotes(""); setAdding(false); load();
       });
     }
@@ -154,9 +154,10 @@ export default function Goals() {
       )}
 
       <div style={{ display: "grid", gap: 12 }}>
-        {goals.map((g) => <GoalCard key={g.id} g={g} onSave={commitSaved} onSaveNotes={commitNotes} onRemove={remove} />)}
+        {goals.map((g) => <GoalCard key={`${g.id}-${currency}`} g={g} onSave={commitSaved} onSaveNotes={commitNotes} onRemove={remove} />)}
       </div>
 
+      <p className="calm-note">Amounts entered here are in {currency}.</p>
       {adding ? (
         <section className="frosted-card" style={{ padding: 20, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <input placeholder="Goal name" value={name} onChange={(e) => setName(e.target.value)} style={pill} />

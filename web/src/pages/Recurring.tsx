@@ -4,6 +4,7 @@ import { usePersona } from "@/lib/persona";
 import { useCurrency } from "@/lib/currency";
 import { formatMoney } from "@/components/money";
 import { Loading } from "@/components/loading";
+import { FinancialUnavailable } from "@/components/financial-unavailable";
 
 const ANOMALY: Record<RecurringAnomaly["type"], { label: string; color: string }> = {
   price_change: { label: "price change", color: "#F59E0B" },
@@ -41,14 +42,20 @@ function ChargeRow({ c }: { c: RecurringCharge }) {
 export default function Recurring() {
   const { personId, label } = usePersona();
   const { currency } = useCurrency();
-  const [data, setData] = useState<RecurringData | null>(null);
+  const [retry, setRetry] = useState(0);
+  const context = `${personId ?? 'household'}:${currency}:${retry}`;
+  const [result, setResult] = useState<{ context: string; data: RecurringData | null; error: boolean } | null>(null);
+  const data = result?.context === context ? result.data : null;
+  const error = result?.context === context && result.error;
 
   useEffect(() => {
     let alive = true;
-    getRecurring({ personId, display: currency }).then((d) => alive && setData(d)).catch(() => alive && setData(null));
+    getRecurring({ personId, display: currency }).then((data) => alive && setResult({ context, data, error: false }))
+      .catch(() => alive && setResult({ context, data: null, error: true }));
     return () => { alive = false; };
-  }, [personId, currency]);
+  }, [personId, currency, context]);
 
+  if (error) return <div style={{ display: 'grid', gap: 16 }}><h1>Recurring · {label}</h1><FinancialUnavailable retry={() => setRetry(value => value + 1)} /></div>;
   if (!data) return <Loading />;
 
   const { charges, committed, anomalies, bills_due } = data;

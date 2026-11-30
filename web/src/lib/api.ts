@@ -1,4 +1,5 @@
 import type { Currency } from "@/lib/currency";
+import { notifyFinancialChange } from './financial-events';
 
 const BASE = "/api";
 
@@ -23,6 +24,7 @@ export async function apiSend<T>(method: "POST" | "PATCH" | "PUT" | "DELETE", pa
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!res.ok) throw new Error(`${method} ${path} -> ${res.status}`);
+  notifyFinancialChange();
   return res.json() as Promise<T>;
 }
 
@@ -93,7 +95,11 @@ export const getPeople = () => apiGet<Person[]>("/people");
 export const getOverview = (p: { personId?: number; month?: string; display?: Currency }) =>
   apiGet<Overview>("/overview", { person_id: p.personId, month: p.month, display: p.display });
 
+export type TransactionClassification = 'auto' | 'recurring' | 'discretionary' | 'planned' | 'irregular_essential' | 'transfer' | 'card_payment';
+
 export type Transaction = {
+  classification?: TransactionClassification;
+  state?: 'pending' | 'posted';
   id: number;
   person_id: number;
   date: string;
@@ -162,8 +168,8 @@ export type Budget = {
 export const getBudgets = (p: { personId?: number; display?: Currency }) =>
   apiGet<Budget[]>("/budgets", { person_id: p.personId, display: p.display });
 
-export const setBudget = (b: { personId?: number; category: string; amount: number }) =>
-  apiSend<{ ok: boolean }>("PUT", "/budgets", { person_id: b.personId, category: b.category, amount: b.amount });
+export const setBudget = (b: { personId?: number; category: string; amount: number; currency?: Currency }) =>
+  apiSend<{ ok: boolean }>("PUT", "/budgets", { person_id: b.personId, category: b.category, amount: b.amount, currency: b.currency ?? 'USD' });
 
 export const deleteBudget = (id: number) =>
   apiSend<{ ok: boolean }>("DELETE", `/budgets/${id}`);
@@ -231,14 +237,14 @@ export type Goal = {
 export const getGoals = (p: { personId?: number; display?: Currency }) =>
   apiGet<Goal[]>("/goals", { person_id: p.personId, display: p.display });
 
-export const addGoal = (g: { personId?: number; name: string; targetAmount: number; targetDate?: string; horizon?: string; notes?: string }) =>
+export const addGoal = (g: { personId?: number; name: string; targetAmount: number; targetDate?: string; horizon?: string; notes?: string; currency?: Currency }) =>
   apiSend<{ ok: boolean }>("POST", "/goals", {
     person_id: g.personId, name: g.name, target_amount: g.targetAmount,
-    target_date: g.targetDate, horizon: g.horizon ?? "short", notes: g.notes ?? "",
+    target_date: g.targetDate, horizon: g.horizon ?? "short", notes: g.notes ?? "", currency: g.currency ?? 'USD',
   });
 
-export const updateGoalSaved = (id: number, savedAmount: number) =>
-  apiSend<{ ok: boolean }>("PATCH", `/goals/${id}`, { saved_amount: savedAmount });
+export const updateGoalSaved = (id: number, savedAmount: number, currency?: Currency) =>
+  apiSend<{ ok: boolean }>("PATCH", `/goals/${id}`, { saved_amount: savedAmount, ...(currency ? { currency } : {}) });
 
 export const updateGoalNotes = (id: number, notes: string) =>
   apiSend<{ ok: boolean }>("PATCH", `/goals/${id}/notes`, { notes });
@@ -325,9 +331,9 @@ export type ReconciliationResult = {
 export const getReconciliation = (personId?: number) =>
   apiGet<ReconciliationResult>("/networth/reconcile", { person_id: personId });
 
-export const addAccount = (a: { personId?: number; name: string; kind: string; isAsset: boolean; balance: number }) =>
+export const addAccount = (a: { personId?: number; name: string; kind: string; isAsset: boolean; balance: number; currency?: Currency }) =>
   apiSend<{ ok: boolean; id: number }>("POST", "/networth/accounts", {
-    person_id: a.personId, name: a.name, kind: a.kind, is_asset: a.isAsset, balance: a.balance,
+    person_id: a.personId, name: a.name, kind: a.kind, is_asset: a.isAsset, balance: a.balance, currency: a.currency ?? 'USD',
   });
 
 export const updateAccountBalance = (id: number, balance: number) =>
@@ -438,7 +444,9 @@ export type FinanceEvent = {
   end_date: string | null;
   rule: string | null;
   txn_count: number;
-  total: number;
+  total: number | null;
+  counted_txn_count?: number;
+  rate_stale?: boolean;
 };
 
 // ---- Analysis (deep-dive: Explore / Compare / People) ----

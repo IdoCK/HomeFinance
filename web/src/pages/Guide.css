@@ -1,3 +1,22 @@
+.finance-guide { color: var(--fl-ink); font-size: 14px; line-height: 1.8; }
+.finance-guide > header { margin-bottom: 28px; }
+.finance-guide h1 { font-size: 28px; font-weight: 650; line-height: 1.3; letter-spacing: -.7px; margin: 0 0 8px; }
+.finance-guide > header p { margin: 0; color: var(--fl-muted); }
+.finance-guide-layout { display: grid; grid-template-columns: 210px minmax(0,1fr); gap: 36px; align-items: start; }
+.finance-guide-layout > nav { position: sticky; top: 24px; display: grid; gap: 3px; max-height: calc(100dvh - 70px); overflow-y: auto; padding-right: 12px; }
+.finance-guide-layout > nav a { color: var(--fl-muted); font-size: 12px; line-height: 1.5; padding: 7px 9px; text-decoration: none; border-radius: 6px; }
+.finance-guide-layout > nav a[aria-current] { background: var(--brand-soft); color: var(--brand-accent); font-weight: 600; }
+.finance-guide-layout section { scroll-margin-top: 90px; border-top: 1px solid var(--fl-line); padding: 22px 0; max-width: 74ch; }
+.finance-guide-layout section:first-child { padding-top: 0; border-top: 0; }
+.finance-guide h2 { font-size: 20px; font-weight: 600; line-height: 1.4; margin: 0 0 13px; }
+.finance-guide p { margin: 0 0 12px; }
+.finance-guide p:last-child { margin-bottom: 0; }
+.finance-guide a { color: var(--brand-accent); text-underline-offset: 3px; }
+.finance-guide ol { padding-left: 24px; margin-bottom: 16px; }
+.finance-guide li { padding: 0 0 10px 4px; }
+@media (max-width: 900px) { .finance-guide-layout { grid-template-columns: 1fr; gap: 26px; } .finance-guide-layout > nav { position: static; display: flex; flex-wrap: wrap; max-height: none; padding: 0; } .finance-guide-layout > nav a { padding: 8px 10px; background: var(--fl-card); } }
+@media (max-width: 640px) { .finance-guide h1 { font-size: 25px; } .finance-guide-layout > nav a { min-height: 44px; display: flex; align-items: center; } }
+
 /* Guide content styles — ported from docs/USER_GUIDE.html and scoped under
    .guide-doc so the in-app User Guide renders as native page content (no iframe,
    no inner frame). Every color/token (--fl-*, --persona-*, --showpiece,

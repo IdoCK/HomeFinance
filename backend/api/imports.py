@@ -6,16 +6,16 @@ candidate rows, /commit writes them. Files are de-duplicated per person by a
 content hash so the same export can't be imported twice.
 """
 import hashlib
-from datetime import datetime
 
 from typing import Optional
 
-from fastapi import APIRouter, File, Form, Query, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 
 from modules import database as db
 from modules import parsing
 from modules import agent_parser
 from modules import formats
+from modules import intake
 from backend.schemas import ImportCommit
 
 router = APIRouter(prefix="/import", tags=["import"])
@@ -61,6 +61,8 @@ def parse(file: UploadFile = File(...), source: str = Form("auto"),
 
     warnings = []
     if fmt is not None:
+        if source == "auto":
+            source = fmt.get("source") or source
         # Registry-first: known layout parses deterministically; default_currency
         # applies. Upload default overrides the registry default when given.
         if file_default:
@@ -82,10 +84,7 @@ def parse(file: UploadFile = File(...), source: str = Form("auto"),
 
 @router.post("/commit")
 def commit(body: ImportCommit):
-    from modules import fx
-    rows = [r.model_dump() for r in body.rows]
-    fx.resolve_rows(rows)  # fills amount_base (USD) per row's date+currency
-    db.add_transactions(body.person_id, rows, file_hash=body.file_hash)
-    db.record_import(body.person_id, body.file_hash, body.filename, len(rows),
-                     datetime.now().strftime("%Y-%m-%d %H:%M"))
-    return {"imported": len(rows)}
+    try:
+        return intake.commit_files([body.model_dump()])
+    except intake.IntakeError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc

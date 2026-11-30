@@ -3,6 +3,7 @@ import { getDrill, getVendors, groupVendor, ungroupVendor, type AnalysisFilters,
 import { Money, formatMoney } from "@/components/money";
 import { useCurrency } from "@/lib/currency";
 import { Loading } from "@/components/loading";
+import { FinancialUnavailable } from "@/components/financial-unavailable";
 
 /** Category → vendor → rows drill-down (the old Explore drill). Holds a small
  *  path: [] = categories, [cat] = vendors in that category, [cat, vendor] = the
@@ -11,6 +12,7 @@ export function DrillDown({ personId, filters }: { personId?: number; filters: A
   const { currency } = useCurrency();
   const [path, setPath] = useState<string[]>([]);
   const [data, setData] = useState<DrillResult | null>(null);
+  const [error, setError] = useState(false);
   // Bumped after a group/ungroup edit to re-fetch the (now re-grouped) drill.
   const [reloadKey, setReloadKey] = useState(0);
   const dragVendor = useRef<string | null>(null);
@@ -28,10 +30,11 @@ export function DrillDown({ personId, filters }: { personId?: number; filters: A
   useEffect(() => {
     let alive = true;
     setData(null);
+    setError(false);
     const level = path.length === 0 ? "category" : path.length === 1 ? "vendor" : "rows";
     getDrill({ personId, level, cat: path[0], vendor: path[1], filters, display: currency })
       .then((d) => alive && setData(d))
-      .catch(() => alive && setData({ level, items: [], rows: [] }));
+      .catch(() => alive && setError(true));
     return () => { alive = false; };
   }, [personId, filters, path, currency, reloadKey]);
 
@@ -101,7 +104,7 @@ export function DrillDown({ personId, filters }: { personId?: number; filters: A
         })}
       </nav>
 
-      {data == null ? (
+      {error ? <FinancialUnavailable retry={() => setReloadKey(value => value + 1)} /> : data == null ? (
         <Loading rows={2} />
       ) : data.level === "rows" ? (
         <div style={{ display: "grid", gap: 2 }}>

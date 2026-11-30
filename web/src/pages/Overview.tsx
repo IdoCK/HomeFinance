@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { getOverview, getCategoryTrend, type Overview as OverviewData, type CategoryTrend } from "@/lib/api";
 import { usePersona } from "@/lib/persona";
+import { personaInkForPerson } from '@/lib/persona-identity';
 import { useCurrency } from "@/lib/currency";
 import { Money, formatMoney } from "@/components/money";
 import { Kpi } from "@/components/kpi";
@@ -15,15 +16,11 @@ import { Banner } from "@/components/ui/banner";
 import { Loading } from "@/components/loading";
 
 const CARD: React.CSSProperties = { padding: 16 };
-const CAT_PALETTE = ["var(--persona-solid)", "var(--persona-spouse)", "var(--saved)", "var(--fl-muted)"];
+const CAT_PALETTE = Array.from({ length: 8 }, (_, index) => `var(--category-${index + 1})`);
 const MAX_CAT_LINES = 8; // one per palette color; matches Analysis › category trend
 
-function personColor(name: string): string {
-  return name === "Ido" ? "var(--persona-you)" : name === "Aviv" ? "var(--persona-spouse)" : "var(--persona-solid)";
-}
-
 export default function Overview() {
-  const { personId, label } = usePersona();
+  const { personId, label, people } = usePersona();
   const { currency } = useCurrency();
   const [data, setData] = useState<OverviewData | null>(null);
   const [month, setMonth] = useState<string | undefined>(undefined);
@@ -147,9 +144,10 @@ export default function Overview() {
   // spend by person. In a single-persona view there's no "who", so we show a
   // compact ranked bar of that person's top categories instead (and leave the
   // category-over-time drill-down to Analysis).
+  const householdPeople = people?.length ? people : (data.split ?? []).map(person => ({ id: person.person_id, name: person.name }));
   const personaSegments: Segment[] =
     data.split != null
-      ? data.split.map((s) => ({ value: s.spend, color: personColor(s.name), label: s.name }))
+      ? data.split.map((s) => ({ value: s.spend, color: personaInkForPerson(s.person_id, householdPeople), label: s.name }))
       : [];
   const maxCat = cats[0]?.[1] ?? 1;
   const catRows = cats.slice(0, 5).map(([name, value], i) => ({
@@ -174,7 +172,7 @@ export default function Overview() {
     <div style={{ display: "grid", gap: 14 }}>
       <header style={{ display: "flex", alignItems: "center", gap: 8 }}>
         <h1 style={{ fontSize: 24, fontWeight: 800, letterSpacing: "-0.03em", margin: 0 }}>
-          Overview · {label}
+          Trends · {label}
         </h1>
       </header>
 

@@ -7,9 +7,6 @@ import { cn } from "@/lib/utils";
 
 type Option<T extends string> = { value: T; label: React.ReactNode };
 
-/** Modern segmented control — a single pill-track with the active segment
- *  filled in the persona color. Replaces stacks of separate toggle Pills for a
- *  more deliberate "switch" affordance. Controlled. */
 export function SegmentedToggle<T extends string>({
   value,
   onChange,
@@ -28,7 +25,7 @@ export function SegmentedToggle<T extends string>({
       role="group"
       aria-label={ariaLabel}
       className={cn(
-        "inline-flex items-center gap-0.5 rounded-full border border-[var(--fl-line)] bg-[var(--fl-frame)] p-0.5",
+        "finance-segmented inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-lg border border-[var(--fl-line)] bg-[var(--fl-frame)] p-1",
         className,
       )}
     >
@@ -41,12 +38,7 @@ export function SegmentedToggle<T extends string>({
             aria-pressed={active}
             data-active={active}
             onClick={() => onChange(o.value)}
-            className={cn(
-              "rounded-full px-3 py-1 text-xs font-semibold transition-colors",
-              active
-                ? "bg-[var(--persona-solid)] text-white shadow-sm"
-                : "text-[#4B5059] hover:text-[var(--fl-ink)]",
-            )}
+            className="finance-segment rounded-md border border-transparent px-3 py-1.5 text-xs font-semibold text-[var(--fl-muted)]"
           >
             {o.label}
           </button>

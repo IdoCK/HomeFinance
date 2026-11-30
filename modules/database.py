@@ -261,9 +261,16 @@ def init_db():
                   "AND NOT EXISTS (SELECT 1 FROM people WHERE name='Ido')")
         c.execute("UPDATE people SET name='Aviv' WHERE name='Spouse' "
                   "AND NOT EXISTS (SELECT 1 FROM people WHERE name='Aviv')")
-        # Seed the two members once.
-        for name in ("Ido", "Aviv"):
-            c.execute("INSERT OR IGNORE INTO people(name) VALUES (?)", (name,))
+        # Seed an empty household only. Renaming both existing members must not
+        # create two fresh default members on the next launch: that would make
+        # the person selector prefer empty owners over the historical ledger.
+        existing_people = c.execute("SELECT name FROM people ORDER BY id").fetchall()
+        if not existing_people:
+            for name in ("Ido", "Aviv"):
+                c.execute("INSERT INTO people(name) VALUES (?)", (name,))
+        elif len(existing_people) == 1:
+            companion = "Ido" if existing_people[0]["name"] == "Aviv" else "Aviv"
+            c.execute("INSERT OR IGNORE INTO people(name) VALUES (?)", (companion,))
 
         # Ensure a legacy categories table has the `parent` column before we merge it,
         # so pre-parent DBs don't lose parent data during the global migration.
@@ -436,6 +443,32 @@ def get_transactions(person_id=None):
     q += " ORDER BY date"
     with get_conn() as conn:
         return [dict(r) for r in conn.execute(q, params)]
+
+
+def get_effective_transactions(person_id=None):
+    """Read-only analytics view with classification and pending-state overlays.
+
+    Historic amount/inclusion fields remain untouched in storage and in
+    get_transactions. Optional sidecars are read only when already present.
+    """
+    rows = get_transactions(person_id)
+    with get_conn() as conn:
+        tables = {r['name'] for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name IN "
+            "('plan_classifications','intake_transaction_metadata')")}
+        classifications = ({r['transaction_id']: r['classification'] for r in conn.execute(
+            'SELECT transaction_id,classification FROM plan_classifications')}
+            if 'plan_classifications' in tables else {})
+        states = ({r['transaction_id']: r['state'] for r in conn.execute(
+            'SELECT transaction_id,state FROM intake_transaction_metadata')}
+            if 'intake_transaction_metadata' in tables else {})
+    out = []
+    for row in rows:
+        classification = classifications.get(row['id']) or 'auto'
+        state = states.get(row['id']) or 'posted'
+        included = 0 if state == 'pending' or classification in ('transfer', 'card_payment') else row.get('included', 1)
+        out.append({**row, 'classification': classification, 'state': state, 'included': included})
+    return out
 
 
 def clear_transactions(person_id):
@@ -797,10 +830,14 @@ def list_accounts(person_id="all"):
 def write_snapshot(account_id, snap_date, balance):
     """Upsert one snapshot (UNIQUE per account+day; same day overwrites)."""
     with get_conn() as conn:
+        account = conn.execute("SELECT currency FROM accounts WHERE id=?", (account_id,)).fetchone()
+        if account is None:
+            raise ValueError("Account not found")
         conn.execute(
-            """INSERT INTO balance_snapshots(account_id, date, balance) VALUES (?,?,?)
-               ON CONFLICT(account_id, date) DO UPDATE SET balance=excluded.balance""",
-            (account_id, snap_date, float(balance)),
+            """INSERT INTO balance_snapshots(account_id, date, balance, currency) VALUES (?,?,?,?)
+               ON CONFLICT(account_id, date) DO UPDATE SET balance=excluded.balance,
+                   currency=excluded.currency""",
+            (account_id, snap_date, float(balance), account["currency"]),
         )
 
 
@@ -818,8 +855,9 @@ def account_snapshots(account_id):
     """All snapshots for one account, oldest first — for its balance history chart."""
     with get_conn() as conn:
         return [dict(r) for r in conn.execute(
-            "SELECT date, balance FROM balance_snapshots WHERE account_id=? "
-            "ORDER BY date", (account_id,))]
+            "SELECT s.date, s.balance, s.currency, a.currency AS account_currency "
+            "FROM balance_snapshots s JOIN accounts a ON a.id=s.account_id WHERE s.account_id=? "
+            "ORDER BY s.date", (account_id,))]
 
 
 def transactions_for_file(person_id, file_hash):
@@ -841,7 +879,7 @@ def delete_account(account_id):
 def get_snapshots(person_id="all"):
     """Snapshots tagged with their account's is_asset (and person_id), scoped by
     view. Feeds analytics.net_worth_trend, which needs is_asset per snapshot."""
-    q = ("SELECT s.account_id, s.date, s.balance, a.is_asset, a.person_id "
+    q = ("SELECT s.account_id, s.date, s.balance, s.currency, a.currency AS account_currency, a.is_asset, a.person_id "
          "FROM balance_snapshots s JOIN accounts a ON a.id=s.account_id")
     with get_conn() as conn:
         if person_id == "all":

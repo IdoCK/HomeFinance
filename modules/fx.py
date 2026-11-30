@@ -9,6 +9,7 @@ date and a currency pair (no amounts, no personal data). All conversion math is
 local. Lookups (`get_rate`) are DB-only and never touch the network.
 """
 import json
+import math
 import urllib.request
 from datetime import date as _date
 
@@ -26,6 +27,8 @@ STALE_RATE_DAYS = 7
 def upsert_rate(rate_date, base, quote, rate, source="manual"):
     """Insert/replace one rate row (PK = rate_date, base, quote)."""
     from datetime import datetime
+    if not math.isfinite(float(rate)) or float(rate) <= 0:
+        raise ValueError("FX rate must be finite and positive")
     with db.get_conn() as conn:
         conn.execute(
             """INSERT INTO fx_rates(rate_date, base, quote, rate, source, fetched_at)
@@ -231,7 +234,9 @@ def base_txns(txns):
     out = []
     for t in txns:
         base = t.get("amount_base")
-        out.append({**t, "amount": base if base is not None else t.get("amount")})
+        if base is None and t.get("currency", PIVOT) == PIVOT:
+            base = t.get("amount")
+        out.append({**t, "amount": base, "rate_stale": base is None})
     return out
 
 

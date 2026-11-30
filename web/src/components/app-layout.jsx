@@ -1,0 +1,20 @@
+import { Suspense, useState } from 'react';
+import { Outlet, useLocation } from 'react-router-dom';
+import { CalmSidebar } from '@/components/calm-sidebar';
+import { Loading } from '@/components/loading';
+
+export function AppLayout() {
+  const location = useLocation();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  return <div className="calm-shell">
+    <a className="calm-skip" href="#main-content">Skip to content</a>
+    <CalmSidebar onMobileOpenChange={setMobileMenuOpen} />
+    <main id="main-content" tabIndex={-1} className="calm-main" inert={mobileMenuOpen}>
+      <div style={{ minWidth: 0, maxWidth: 1200, margin: '0 auto' }}>
+        <Suspense fallback={<Loading rows={4} />}>
+          <div className="fl-page" key={location.pathname}><Outlet /></div>
+        </Suspense>
+      </div>
+    </main>
+  </div>;
+}

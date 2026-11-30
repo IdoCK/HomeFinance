@@ -58,7 +58,7 @@ export default function Studio() {
   };
 
   return (
-    <div style={{ display: "grid", gap: 18 }}>
+    <div className="finance-studio" style={{ display: "grid", gap: 18 }}>
       <header style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
         <h1 style={{ fontSize: 24, fontWeight: 800, letterSpacing: "-0.03em", margin: 0 }}>Studio · {label}</h1>
         <span style={{ color: "var(--fl-muted)", fontSize: 13 }}>build a chart, then pin it to your board</span>
@@ -71,7 +71,7 @@ export default function Studio() {
           {sentence}
         </p>
 
-        <div style={{ display: "grid", gap: 18, gridTemplateColumns: "minmax(220px, 280px) 1fr", alignItems: "start" }}>
+        <div className="finance-studio-builder" style={{ display: "grid", gap: 18, gridTemplateColumns: "minmax(0, 280px) minmax(0, 1fr)", alignItems: "start" }}>
           {/* Config rail */}
           <div style={{ display: "grid", gap: 14 }}>
             <Field label="Measure">
@@ -118,7 +118,7 @@ export default function Studio() {
               />
             </Field>
 
-            <button onClick={pin} style={{ ...pill, justifySelf: "start", fontWeight: 700, color: "#fff", background: "var(--persona-solid)", border: "none", cursor: "pointer", padding: "8px 16px" }}>
+            <button onClick={pin} style={{ ...pill, justifySelf: "start", fontWeight: 700, color: "var(--brand-on-fill)", background: "var(--brand-fill)", border: "1px solid var(--brand-accent)", cursor: "pointer", padding: "8px 16px" }}>
               ＋ Pin to My Charts
             </button>
           </div>
@@ -143,7 +143,7 @@ export default function Studio() {
             No saved charts yet. Build one above and pin it here.
           </section>
         ) : (
-          <div className="fl-row-2-board" style={{ display: "grid", gap: 14, gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))" }}>
+          <div className="fl-row-2-board" style={{ display: "grid", gap: 14, gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 320px), 1fr))" }}>
             {saved.map((spec, i) => (
               <section key={spec.id} className="frosted-card" style={{ padding: 16, display: "grid", gap: 10, minWidth: 0 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>

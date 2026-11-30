@@ -25,23 +25,51 @@ def _accounts_to_base(accounts):
     out = []
     for a in accounts:
         ccy = a.get("currency", "USD")
-        base = a["balance"] if ccy == "USD" else (fx.to_base(a["balance"], ccy, today) or a["balance"])
-        out.append({**a, "balance": base, "original_balance": a["balance"], "currency": ccy})
+        base = fx.to_base(a["balance"], ccy, today)
+        out.append({**a, "balance": base, "original_balance": a["balance"],
+                    "original_currency": ccy, "currency": ccy, "rate_stale": base is None})
     return out
+
+
+def _money(value, factor):
+    return None if value is None or factor is None else round(value * factor, 2)
+
+
+def _summary(accounts):
+    assets = [a["balance"] for a in accounts if a["is_asset"]]
+    debts = [a["balance"] for a in accounts if not a["is_asset"]]
+    assets = None if None in assets else sum(assets)
+    debts = None if None in debts else sum(debts)
+    return {"assets": assets, "liabilities": debts,
+            "net": None if assets is None or debts is None else assets - debts}
+
+
+def _trend(scope):
+    snapshots = [{**s, "balance": (None if s.get("currency") != s.get("account_currency") else
+                                  fx.to_base(s["balance"], s.get("currency", "USD"), s["date"]))}
+                 for s in db.get_snapshots(scope)]
+    # Carry forward each account's latest dated value, including missing rates.
+    # Dropping an unresolved snapshot would falsely retain an older balance.
+    latest = {}
+    result = []
+    for day in sorted({s["date"] for s in snapshots}):
+        for snapshot in snapshots:
+            if snapshot["date"] == day:
+                latest[snapshot["account_id"]] = snapshot
+        result.append({"date": day, **_summary(list(latest.values()))})
+    return result
 
 
 @router.get("")
 def get_networth(person_id: Optional[int] = None, display: str = "USD"):
     scope = _scope(person_id)
     accounts = _accounts_to_base(db.list_accounts(scope))   # USD base
-    f = fx.display_factor(display) or 1.0
-    summary = analytics.net_worth(accounts)                 # USD
-    summary = {k: round(v * f, 2) for k, v in summary.items()}
-    trend_df = analytics.net_worth_trend(db.get_snapshots(scope))
-    trend = [] if trend_df.empty else trend_df.to_dict(orient="records")
-    trend = [{**p, "assets": round(p["assets"] * f, 2), "liabilities": round(p["liabilities"] * f, 2),
-              "net": round(p["net"] * f, 2)} for p in trend]
-    delta = round(summary["net"] - trend[-2]["net"], 2) if len(trend) >= 2 else None
+    f = fx.display_factor(display)
+    summary = {k: _money(v, f) for k, v in _summary(accounts).items()}
+    trend = [{**p, **{k: _money(p[k], f) for k in ("assets", "liabilities", "net")}}
+             for p in _trend(scope)]
+    delta = (round(summary["net"] - trend[-2]["net"], 2)
+             if len(trend) >= 2 and summary["net"] is not None and trend[-2]["net"] is not None else None)
 
     # Joint view: break net worth down by owner (shared accounts → "Shared").
     split = None
@@ -52,20 +80,25 @@ def get_networth(person_id: Optional[int] = None, display: str = "USD"):
             groups.setdefault(a.get("person_id"), []).append(a)
         split = []
         for pid, accs in groups.items():
-            s = analytics.net_worth(accs)
+            s = _summary(accs)
             split.append({
                 "person_id": pid,
                 "name": names.get(pid, "Shared") if pid is not None else "Shared",
-                "net": round(s["net"] * f, 2), "assets": round(s["assets"] * f, 2),
-                "liabilities": round(s["liabilities"] * f, 2),
+                "net": _money(s["net"], f), "assets": _money(s["assets"], f),
+                "liabilities": _money(s["liabilities"], f),
             })
-        split.sort(key=lambda r: r["net"], reverse=True)
+        split.sort(key=lambda r: (r["net"] is not None, r["net"] or 0), reverse=True)
 
     # accounts shown in display currency, originals preserved
-    disp_accounts = [{**a, "balance": round(a["balance"] * f, 2)} for a in accounts]
+    disp_accounts = [{**a, "balance": _money(a["balance"], f), "display_currency": display,
+                      "rate_stale": a["rate_stale"] or f is None} for a in accounts]
 
+    warnings = (["Some historical snapshots have a currency different from their account; verify those balances."]
+                if any(s.get("currency") != s.get("account_currency") for s in db.get_snapshots(scope)) else [])
     return {"summary": summary, "delta": delta, "accounts": disp_accounts,
-            "trend": trend, "split": split}
+            "trend": trend, "split": split, "display_currency": display,
+            "warnings": warnings,
+            "rate_stale": f is None or any(a["rate_stale"] for a in accounts) or any(p["net"] is None for p in trend)}
 
 
 @router.get("/projection")
@@ -77,18 +110,22 @@ def projection(person_id: Optional[int] = None, display: str = "USD",
     no points when there's nothing to project (no net worth and no savings)."""
     scope = _scope(person_id)
     accounts = _accounts_to_base(db.list_accounts(scope))   # USD base
-    current_net = analytics.net_worth(accounts)["net"]
+    current_net = _summary(accounts)["net"]
 
-    sav = analytics.monthly_savings(fx.base_txns(db.get_transactions(person_id)))
+    txns = fx.base_txns(db.get_effective_transactions(person_id))
+    missing_rates = any(t.get("rate_stale") and t.get("included", 1) for t in txns)
+    sav = analytics.monthly_savings(txns)
     if sav.empty:
         avg = 0.0
     else:
         complete = sav[sav["complete"]]
         base = complete if not complete.empty else sav
         avg = float(base["savings"].mean())
+    if missing_rates:
+        avg = None
 
-    f = fx.display_factor(display) or 1.0
-    if current_net == 0 and avg <= 0:
+    f = fx.display_factor(display)
+    if current_net is None or avg is None or f is None or (current_net == 0 and avg <= 0):
         points = []
     else:
         points = [
@@ -98,9 +135,10 @@ def projection(person_id: Optional[int] = None, display: str = "USD",
         ]
     return {
         "annual_return": annual_return,
-        "monthly_savings": round(avg * f, 2),
-        "current_net": round(current_net * f, 2),
+        "monthly_savings": _money(avg, f),
+        "current_net": _money(current_net, f),
         "points": points,
+        "rate_stale": missing_rates or current_net is None or f is None,
     }
 
 
@@ -113,14 +151,13 @@ def growth(person_id: Optional[int] = None, display: str = "USD"):
     invariant and pass through unscaled."""
     scope = _scope(person_id)
     accounts = _accounts_to_base(db.list_accounts(scope))           # USD base
-    current_net = analytics.net_worth(accounts)["net"]              # USD
+    current_net = _summary(accounts)["net"]                       # USD
 
-    trend_df = analytics.net_worth_trend(db.get_snapshots(scope))   # USD
-    trend = [] if trend_df.empty else trend_df.to_dict(orient="records")
-    g = analytics.net_worth_growth(trend)
+    trend = _trend(scope)
+    g = analytics.net_worth_growth(trend) if all(p["net"] is not None for p in trend) else None
 
     # Annual expenses = average monthly spend over complete months × 12.
-    txns = fx.base_txns(db.get_transactions(person_id))
+    txns = fx.base_txns(db.get_effective_transactions(person_id))
     sav = analytics.monthly_savings(txns)
     if sav.empty:
         avg_spend = 0.0
@@ -131,14 +168,20 @@ def growth(person_id: Optional[int] = None, display: str = "USD"):
     annual_expenses = avg_spend * 12
 
     committed = analytics.committed_monthly(analytics.recurring_charges(txns))["total"]
-    fire = analytics.fire_metrics(current_net, annual_expenses, committed)
+    missing_rates = any(t.get("rate_stale") and t.get("included", 1) for t in txns)
+    if missing_rates:
+        avg_spend = annual_expenses = committed = None
+    fire = analytics.fire_metrics(current_net or 0, annual_expenses, committed)
+    if current_net is None:
+        fire = {**fire, "pct_to_fire": None, "runway_months": None}
 
-    f = fx.display_factor(display) or 1.0
+    f = fx.display_factor(display)
 
     def _money(v):
-        return None if v is None else round(v * f, 2)
+        return None if v is None or f is None else round(v * f, 2)
 
     return {
+        "rate_stale": missing_rates or current_net is None or f is None or any(p["net"] is None for p in trend),
         "current_net": _money(current_net),
         "trailing_abs": _money(g["trailing_abs"]) if g else None,
         "trailing_pct": g["trailing_pct"] if g else None,
@@ -196,10 +239,20 @@ def reconcile(person_id: Optional[int] = None):
 
 
 @router.get("/accounts/{account_id}/history")
-def account_history(account_id: int):
+def account_history(account_id: int, display: str = "USD"):
     """Balance snapshots for one account, oldest first — the per-account history
     sparkline on the Net Worth page (the old per-account balance line charts)."""
-    return {"snapshots": db.account_snapshots(account_id)}
+    snapshots = []
+    for snapshot in db.account_snapshots(account_id):
+        currency = snapshot.get("currency", "USD")
+        warning = ("Snapshot currency differs from account currency; verify the original balance."
+                   if currency != snapshot.get("account_currency") else None)
+        base = None if warning else fx.to_base(snapshot["balance"], currency, snapshot["date"])
+        amount = fx.convert(base, display, snapshot["date"])
+        snapshots.append({**snapshot, "balance": amount, "original_balance": snapshot["balance"],
+                          "original_currency": currency, "display_currency": display,
+                          "rate_stale": amount is None, "currency_warning": warning})
+    return {"snapshots": snapshots}
 
 
 @router.get("/accounts/{account_id}/imports")
@@ -238,6 +291,9 @@ def populate_from_statements(account_id: int, body: PopulateFromStatements):
     rows = []
     for fh in body.file_hashes:
         rows += db.transactions_for_file(acct["person_id"], fh)
+    if any(r.get("balance") is not None and r.get("currency", "USD") != acct.get("currency", "USD")
+           for r in rows):
+        raise HTTPException(422, "Statement balances must use the account's original currency")
     points = analytics.month_end_balances(rows)
     for pt in points:
         db.write_snapshot(account_id, pt["date"], pt["balance"])

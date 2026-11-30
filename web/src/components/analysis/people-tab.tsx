@@ -5,6 +5,7 @@ import { formatMoney } from "@/components/money";
 import { useCurrency } from "@/lib/currency";
 import { DivergingBarChart } from "@/components/charts/diverging-bar-chart";
 import { Loading } from "@/components/loading";
+import { FinancialUnavailable } from "@/components/financial-unavailable";
 
 /** People tab (Joint only): per-category spend for both people as a diverging
  *  tornado, plus per-person totals and the count of mutually-spent categories.
@@ -12,15 +13,20 @@ import { Loading } from "@/components/loading";
 export function PeopleTab({ filters }: { filters: AnalysisFilters }) {
   const { currency } = useCurrency();
   const [data, setData] = useState<OverlapResult | null>(null);
+  const [error, setError] = useState(false);
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     let alive = true;
     setData(null);
+    setError(false);
     getOverlap({ filters, display: currency })
       .then((d) => alive && setData(d))
-      .catch(() => alive && setData(null));
+      .catch(() => alive && setError(true));
     return () => { alive = false; };
-  }, [filters, currency]);
+  }, [filters, currency, retry]);
+
+  if (error) return <FinancialUnavailable retry={() => setRetry(value => value + 1)} />;
 
   if (data == null) {
     return (

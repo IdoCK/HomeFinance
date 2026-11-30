@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 import "./Guide.css";
+import GuideCurrent from './GuideCurrent';
+
+export default function Guide() { return <GuideCurrent />; }
 
 // Sections drive the app-native sub-menu; clicking one smooth-scrolls the page
 // to that section, and a scroll-spy keeps the active item in sync while reading.
@@ -23,7 +26,7 @@ const SECTIONS: { id: string; label: string }[] = [
   { id: "data", label: "Your data" },
 ];
 
-export default function Guide() {
+export function LegacyGuide() {
   const [active, setActive] = useState<string>(SECTIONS[0].id);
 
   const goTo = (id: string) => {

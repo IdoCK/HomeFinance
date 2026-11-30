@@ -113,7 +113,7 @@ def test_record_manual_snapshot_sets_balance_and_history(client, people):
     nw = client.get("/api/networth", params={"person_id": you}).json()
     assert next(a for a in nw["accounts"] if a["id"] == aid)["balance"] == 42000.0
     hist = client.get(f"/api/networth/accounts/{aid}/history").json()["snapshots"]
-    assert {"date": "2026-03-31", "balance": 42000.0} in hist
+    assert any(s["date"] == "2026-03-31" and s["balance"] == 42000.0 for s in hist)
 
 
 def test_populate_month_end_balances_from_statements(client, people):

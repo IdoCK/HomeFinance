@@ -27,7 +27,7 @@ def _summaries_and_names(person_id: Optional[int]):
     people = db.list_people()
     if person_id is not None:
         name = next((p["name"] for p in people if p["id"] == person_id), "You")
-        txns = fx.base_txns(db.get_transactions(person_id))  # summarize in USD base
+        txns = fx.base_txns(db.get_effective_transactions(person_id))  # summarize in USD base
         goals = db.get_goals(person_id)
         return ([ai_insights.build_anonymized_summary("Person A", txns, goals, analytics)],
                 {"Person A": name})
@@ -38,9 +38,9 @@ def _summaries_and_names(person_id: Optional[int]):
         label = f"Person {chr(65 + i)}"  # Person A, Person B, ...
         names[label] = p["name"]
         summaries.append(ai_insights.build_anonymized_summary(
-            label, fx.base_txns(db.get_transactions(p["id"])), db.get_goals(p["id"]), analytics))
+            label, fx.base_txns(db.get_effective_transactions(p["id"])), db.get_goals(p["id"]), analytics))
     summaries.append(ai_insights.build_anonymized_summary(
-        "Household (shared goals)", fx.base_txns(db.get_transactions()), db.get_goals(None), analytics))
+        "Household (shared goals)", fx.base_txns(db.get_effective_transactions()), db.get_goals(None), analytics))
     return summaries, names
 
 

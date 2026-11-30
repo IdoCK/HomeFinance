@@ -1,0 +1,32 @@
+import { Link } from 'react-router-dom';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { actOnInsight } from '@/lib/planning-api';
+
+export type CurrentPlanning = {
+  month: string; as_of: string; currency: string;
+  cash: { accessible: number | null; protected: number | null; available: number | null; configured_accounts: number; accounts_updated_at?: string };
+  comfortable_spending: number | null; settings: { refresh_on_open: boolean; calm_home?: boolean; notifications?: boolean; review_frequency?: 'weekly' | 'monthly' };
+  obligations: { id: number | string; name: string; due_date: string; amount: number | null; estimated: boolean }[];
+  weekly?: { category: string; week_start: string; week_end: string; allowance: number | null; remaining: number | null }[];
+  assumptions: string[];
+  coverage?: { missing_rates?: number; missing_budget_rates?: number; transactions_fresh?: boolean; balances_fresh?: boolean };
+  worth_a_look: { id: string; title: string; body: string; href: string; action_label: string; evidence: string[] } | null;
+};
+
+export function CurrentContext({ data, money, personal, compact = false }: { data: CurrentPlanning; money: (n: number | null) => string; personal: boolean; compact?: boolean }) {
+  const client = useQueryClient();
+  const action = useMutation({ mutationFn: ({ id, mode }: { id: string; mode: 'dismiss' | 'snooze' }) => actOnInsight(id, mode), onSuccess: () => client.invalidateQueries({ queryKey: ['planning'] }) });
+  const candidate = data.settings.notifications ? data.worth_a_look : null;
+  if (compact && data.cash.accessible == null && data.obligations.length === 0) return <section className="mh-current" aria-labelledby="mh-current-title"><div className="mh-section-heading"><h2 id="mh-current-title">Current cash context</h2><span className="mh-note">As of {data.as_of} · {data.currency}</span></div><div className="mh-empty-start"><div><h3>Accessible cash · {money(data.cash.accessible)}</h3><p>No accessible balance is configured for this view. Recorded balances are separate from transaction totals.</p></div><Link className="mh-button mh-secondary" to="/security">Set up accessible cash</Link></div><details className="mh-assumptions"><summary>Snapshot and cash estimate assumptions</summary><ul>{data.assumptions.map((item, index) => <li key={index}>{item}</li>)}</ul><p className="mh-note">No upcoming obligations are recorded. This does not confirm that no bills are due.</p><Link to="/sources">Review sources and snapshot dates →</Link></details></section>;
+  return <section className="mh-current" aria-labelledby="mh-current-title">
+    <div className="mh-section-heading"><div><h2 id="mh-current-title">Current cash context</h2></div><span className="mh-note">As of {data.as_of} · {data.currency}</span></div>
+    <p className="mh-note">Recorded account snapshots and upcoming commitments. These are separate from the selected month’s transaction totals.{personal ? ' Protected reserves and planned purchases are household settings.' : ''}</p>
+    <details className="mh-extra-context" open={!data.settings.calm_home}><summary>Cash and commitments detail</summary><div className="mh-context-content">
+    <div className="mh-current-grid"><article className="mh-panel"><h3>Accessible cash</h3><strong className="mh-current-number">{money(data.cash.accessible)}</strong><p className="mh-note">{data.cash.configured_accounts} accounts selected for everyday spending · oldest balance {data.cash.accounts_updated_at ?? 'not recorded'}</p><dl className="mh-values"><div><dt>Protected reserves{personal ? ' · household' : ''}</dt><dd>{money(data.cash.protected)}</dd></div><div><dt>After protected reserves</dt><dd>{money(data.cash.available)}</dd></div><div><dt>Comfortable spending · estimate</dt><dd>{money(data.comfortable_spending)}</dd></div></dl><Link to="/security">{data.cash.accessible == null ? 'Set up accessible cash' : 'Review cash and reserves'} →</Link></article>
+      <article className="mh-panel"><h3>Upcoming obligations{personal ? ' · includes household plans' : ''}</h3>{data.obligations.length ? <ul className="mh-obligations">{data.obligations.slice(0, 5).map(item => <li key={item.id}><span><strong>{item.name}</strong><small>{item.due_date} · {item.estimated ? 'Estimated from recorded charges' : 'Planned'}</small></span><span>{money(item.amount)}</span></li>)}</ul> : <p className="mh-note">No upcoming obligations recorded. This does not confirm that no bills are due.</p>}<Link to="/plan">Review plans and commitments →</Link></article></div>
+    {candidate && <article className="mh-panel mh-action"><div><h3>{candidate.title}</h3><p>{candidate.body}</p><details><summary>What this is based on</summary><ul>{candidate.evidence.map((item, index) => <li key={index}>{item}</li>)}</ul></details></div><div className="mh-actions"><Link className="mh-button" to={candidate.href}>{candidate.action_label}</Link><button className="mh-button mh-secondary" disabled={action.isPending} onClick={() => action.mutate({ id: candidate.id, mode: 'snooze' })}>Remind me later</button><button className="mh-button mh-secondary" disabled={action.isPending} onClick={() => action.mutate({ id: candidate.id, mode: 'dismiss' })}>Dismiss</button></div>{action.isError && <p role="alert">Couldn’t save this action. Please try again.</p>}</article>}
+    {!!data.weekly?.length && <details className="mh-assumptions"><summary>Current weekly allowances · calendar-day basis</summary><dl className="mh-values">{data.weekly.map(item => <div key={item.category}><dt>{item.category}<small style={{ display: 'block' }}>{item.week_start}–{item.week_end}</small></dt><dd>{money(item.allowance)} allowance<small style={{ display: 'block', fontWeight: 450 }}>{money(item.remaining)} remaining</small></dd></div>)}</dl><p className="mh-note">Weekly allowances divide the current plan by calendar days. An uneven week is not a monthly verdict.</p><Link to="/plan">Review allowance details →</Link></details>}
+    <details className="mh-assumptions"><summary>Cash estimate assumptions and coverage</summary><ul>{data.assumptions.map((item, index) => <li key={index}>{item}</li>)}{data.coverage?.transactions_fresh === false && <li>Recent transaction coverage needs review.</li>}{data.coverage?.balances_fresh === false && <li>Accessible balance dates need review before relying on estimates.</li>}</ul><Link to="/sources">Review sources and snapshot dates →</Link></details>
+    </div></details>
+  </section>;
+}

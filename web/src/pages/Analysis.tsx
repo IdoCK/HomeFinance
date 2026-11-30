@@ -14,6 +14,7 @@ import { DrillDown } from "@/components/analysis/drill-down";
 import { CompareTab } from "@/components/analysis/compare-tab";
 import { PeopleTab } from "@/components/analysis/people-tab";
 import { Loading } from "@/components/loading";
+import { FinancialUnavailable } from "@/components/financial-unavailable";
 
 const CARD: React.CSSProperties = { padding: 16 };
 const MAX_LINES = 8; // one per palette color; busier than this is unreadable
@@ -22,15 +23,18 @@ function ExploreTab({ personId, filters }: { personId?: number; filters: Analysi
   const { currency } = useCurrency();
   const [rollup, setRollup] = useState(false);
   const [trend, setTrend] = useState<CategoryTrend | null>(null);
+  const [error, setError] = useState(false);
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     let alive = true;
     setTrend(null);
+    setError(false);
     getCategoryTrend({ personId, rollup, filters, display: currency })
       .then((d) => alive && setTrend(d))
-      .catch(() => alive && setTrend({ months: [], series: [] }));
+      .catch(() => alive && setError(true));
     return () => { alive = false; };
-  }, [personId, rollup, filters, currency]);
+  }, [personId, rollup, filters, currency, retry]);
 
   return (
     <div style={{ display: "grid", gap: 14 }}>
@@ -44,7 +48,7 @@ function ExploreTab({ personId, filters }: { personId?: number; filters: Analysi
         >
           Spending by category over time
         </CardHeaderRow>
-        {trend == null ? (
+        {error ? <FinancialUnavailable retry={() => setRetry(value => value + 1)} /> : trend == null ? (
           <Loading rows={2} />
         ) : (
           <LineChart

@@ -24,7 +24,7 @@ export function GradientCard({
         color: "#fff",
         overflow: "hidden",
         background: "var(--showpiece)",
-        boxShadow: "0 18px 40px -20px rgba(168,85,247,.5)",
+        boxShadow: "0 18px 40px -20px color-mix(in srgb, var(--brand-accent) 28%, transparent)",
       }}
     >
       <div

@@ -1,6 +1,7 @@
 import { formatMoney } from "@/components/money";
 import { barPct } from "./_svg";
 import { Legend } from "./legend";
+import { personaInkForPerson } from '@/lib/persona-identity';
 
 export type DivergingRow = { category: string; a: number; b: number; shared?: boolean };
 
@@ -18,8 +19,9 @@ export function DivergingBarChart({
   labelB: string;
   format?: (n: number) => string;
 }) {
-  const colorA = "var(--persona-you)"; // you / blue
-  const colorB = "var(--persona-spouse)"; // spouse / pink
+  const people = [{ id: 'a', name: labelA }, { id: 'b', name: labelB }];
+  const colorA = personaInkForPerson('a', people);
+  const colorB = personaInkForPerson('b', people);
   const max = Math.max(1, ...rows.flatMap((r) => [Math.abs(r.a), Math.abs(r.b)]));
 
   if (rows.length === 0) {

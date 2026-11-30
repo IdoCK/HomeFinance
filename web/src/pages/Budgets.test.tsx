@@ -52,7 +52,7 @@ test("editing a cap calls setBudget", async () => {
   await userEvent.clear(cap);
   await userEvent.type(cap, "500");
   await userEvent.tab();
-  expect(setBudget).toHaveBeenCalledWith({ personId: 1, category: "Groceries", amount: 500 });
+  expect(setBudget).toHaveBeenCalledWith({ personId: 1, category: "Groceries", amount: 500, currency: 'USD' });
 });
 
 test("removing a budget calls deleteBudget", async () => {

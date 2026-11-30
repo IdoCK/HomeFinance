@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { personaFill, personaSolid } from "./persona";
 
-test("Joint persona fill resolves to the gradient, never blue", () => {
+test("Household fill resolves to its dedicated gold token, never blue", () => {
   expect(personaFill("joint")).toBe("var(--persona-joint)");
   expect(personaFill("joint")).not.toBe("var(--persona-you)");
 });
@@ -11,12 +11,12 @@ test("single personas resolve to their own ink", () => {
   expect(personaFill("spouse")).toBe("var(--persona-spouse)");
 });
 
-test("Joint solid companion is the violet stand-in, not blue", () => {
+test("Household solid companion uses its dedicated token, not blue", () => {
   expect(personaSolid("joint")).toBe("var(--persona-joint-solid)");
   expect(personaSolid("joint")).not.toBe("var(--persona-you)");
 });
 
-test("single-persona solid matches its fill (no gradient needed)", () => {
+test("single-persona solid matches its identity ink", () => {
   expect(personaSolid("you")).toBe("var(--persona-you)");
   expect(personaSolid("spouse")).toBe("var(--persona-spouse)");
 });

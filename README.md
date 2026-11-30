@@ -1,10 +1,14 @@
 # HomeFinance
 
-This is the initial public release of HomeFinance following private development. The public snapshot contains the application, tests, example CSVs, build configuration, and user guide; internal planning notes and session history are outside its scope.
+This repository contains the public source release of HomeFinance, including the application, tests, build configuration, and user guide.
 
 HomeFinance is a local household finance dashboard for turning bank, card, and shopping exports into a shared view of spending, budgets, savings goals, and net worth.
 
 HomeFinance keeps the ledger in SQLite and provides individual and joint views. Its import workflow separates parsing, review, and saving so users can check categories, currencies, and transaction signs before entries affect the dashboard.
+
+## Household dashboard
+
+The monthly Home view shows recorded income and spending, category breakdowns, and comparisons with earlier months. Plan and Financial Security use household budgets, savings goals, reserves, and account balances. Sources can stage multiple statements for review and supports optional bank and investment connections. See [connection setup and coverage](docs/CONNECTIONS.md).
 
 ## What it does
 
@@ -115,7 +119,7 @@ npm --prefix web run lint
 
 Tests cover engine calculations, migrations, API routes, import/currency handling, and frontend components. They use temporary databases and mocked integrations; passing them does not validate your bank's export or a live AI provider.
 
-`python build.py` builds the frontend and bundles the application with PyInstaller using `HomeFinance.spec`. It may install missing build dependencies. The Windows output is `dist/HomeFinance.exe`. Packaging is separate from the test/build commands above and should be verified on the target platform.
+`python build.py` builds the frontend and bundles the application with PyInstaller using `HomeFinance.spec`. It may install missing build dependencies. The Windows build writes `HomeFinance.exe` to a new timestamped directory under `dist/`. Packaging is separate from the test/build commands above and should be verified on the target platform.
 
 ## Current limitations
 

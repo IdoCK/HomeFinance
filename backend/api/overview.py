@@ -21,14 +21,24 @@ def _empty():
 
 
 def _scale(v, f):
-    return v if v is None else round(v * f, 2)
+    return None if v is None or f is None else round(v * f, 2)
 
 
 @router.get("")
 def overview(person_id: Optional[int] = None, month: Optional[str] = None,
              display: str = "USD"):
-    txns = fx.base_txns(db.get_transactions(person_id))   # analytics in USD
-    f = fx.display_factor(display) or 1.0                  # offline fallback: USD
+    txns = fx.base_txns(db.get_effective_transactions(person_id))   # analytics in USD
+    f = fx.display_factor(display)
+    if any(t.get("rate_stale") and t.get("included", 1) for t in txns):
+        result = _empty()
+        result.update({"month": month, "months": sorted({t["date"][:7] for t in txns}),
+                       "display_currency": display, "rate_stale": True})
+        for key in ("income", "spend", "net", "safe_to_spend", "committed",
+                    "committed_spent", "discretionary_spent"):
+            result[key] = None
+        result["bills_due"] = {"count": 0, "amount": None}
+        result["uncategorized"]["amount"] = None
+        return result
     sav = analytics.monthly_savings(txns)
     if sav.empty:
         return _empty()
@@ -76,11 +86,10 @@ def overview(person_id: Optional[int] = None, month: Optional[str] = None,
     recurring = analytics.recurring_charges(txns)
     committed = analytics.committed_monthly(recurring)  # {fixed, variable, total}
     recurring_vendors = {r["vendor"] for r in recurring}
-    committed_spent_base = sum(
-        -(t.get("amount") or 0) for t in month_txns
-        if (t.get("amount") or 0) < 0
-        and analytics.vendor_of(t.get("description", "")) in recurring_vendors
-    )
+    committed_rows = [t for t in month_txns
+                      if t.get('classification', 'auto') in ('auto', 'recurring')
+                      and analytics.vendor_of(t.get("description", "")) in recurring_vendors]
+    committed_spent_base = sum(analytics.category_totals(committed_rows).values())
     discretionary_spent_base = max(0.0, sel["spend"] - committed_spent_base)
     safe_to_spend_base = sel["income"] - committed["total"] - discretionary_spent_base
     bills_due = analytics.bills_due_this_month(recurring)
@@ -102,6 +111,8 @@ def overview(person_id: Optional[int] = None, month: Optional[str] = None,
     alerts = [{**a, "current": _scale(a["current"], f), "baseline": _scale(a["baseline"], f),
                "delta": _scale(a["delta"], f)} for a in analytics.spending_alerts(txns)]
     return {
+        "display_currency": display,
+        "rate_stale": f is None,
         "month": month,
         "months": months,
         "income": _scale(sel["income"], f),

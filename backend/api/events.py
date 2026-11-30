@@ -26,13 +26,16 @@ def list_events(person_id: Optional[int] = None, display: str = "USD"):
     events = db.list_events(_scope(person_id))
     # Totals computed in USD base then scaled to the display currency, so the
     # figures track the global currency toggle like every other page.
-    f = fx.display_factor(display) or 1.0
-    amounts = {t["id"]: t["amount"] for t in fx.base_txns(db.get_transactions())}
+    f = fx.display_factor(display)
+    rows = {t['id']: t for t in fx.base_txns(db.get_effective_transactions(person_id)) if t.get('included', 1)}
     out = []
     for e in events:
         ids = db.event_transaction_ids(e["id"])
-        total = round(sum(amounts.get(i, 0.0) for i in ids) * f, 2)
-        out.append({**e, "txn_count": len(ids), "total": total})
+        counted = [rows[i] for i in ids if i in rows]
+        unavailable = f is None or f <= 0 or any(t['amount'] is None for t in counted)
+        total = None if unavailable else round(sum(t['amount'] for t in counted) * f, 2)
+        out.append({**e, "txn_count": len(ids), "counted_txn_count": len(counted),
+                    "total": total, "rate_stale": unavailable})
     return out
 
 

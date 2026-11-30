@@ -5,6 +5,7 @@ from fastapi import APIRouter
 from modules import database as db
 from modules import analytics
 from modules import fx
+from backend.api.money_guard import require_money
 
 router = APIRouter(prefix="/recurring", tags=["recurring"])
 
@@ -22,14 +23,15 @@ def _vendor_rules(person_id: Optional[int]):
 
 @router.get("")
 def list_recurring(person_id: Optional[int] = None, display: str = "USD"):
+    txns = fx.base_txns(db.get_effective_transactions(person_id))
+    f = require_money(txns, display)
     recurring = analytics.recurring_charges(
-        fx.base_txns(db.get_transactions(person_id)), _vendor_rules(person_id)
+        txns, _vendor_rules(person_id)
     )
     committed = analytics.committed_monthly(recurring)
     anomalies = analytics.recurring_anomalies(recurring)
     bills_due = analytics.bills_due_this_month(recurring)
     charges = recurring
-    f = fx.display_factor(display) or 1.0
     if f != 1.0:
         ck = ("typical_amount", "prior_typical", "last_amount", "monthly_cost", "annual_cost")
         charges = [{**c, **{k: round(c[k] * f, 2) for k in ck if c.get(k) is not None}}

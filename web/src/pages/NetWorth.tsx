@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { pillStyle as pill } from "@/lib/ui";
 import { getNetWorth, getNetWorthProjection, getNetWorthGrowth, addAccount, updateAccountBalance, deleteAccount, getReconciliation, getAccountHistory, getAccountImports, recordAccountSnapshot, populateFromStatements, type Account, type AccountSnapshot, type StatementImport, type NetWorthData, type NetWorthProjection, type NetWorthGrowth, type ReconciliationResult, type StatementReconciliation } from "@/lib/api";
 import { usePersona } from "@/lib/persona";
+import { personaInkForPerson } from '@/lib/persona-identity';
 import { useCurrency } from "@/lib/currency";
 import { getAssumedReturn } from "@/lib/prefs";
 import { Money, formatMoney } from "@/components/money";
@@ -158,11 +159,13 @@ function AccountRow({ a, onSave, onRemove, onChanged }: {
         <span style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8 }}>
           <input
             type="number"
-            defaultValue={a.balance}
+            key={`${a.id}-${a.original_balance ?? a.balance}`}
+            defaultValue={a.original_balance ?? a.balance}
             aria-label={`Balance for ${a.name}`}
             onBlur={(e) => onSave(a, e.target.value)}
             style={{ ...pill, width: 130, padding: "4px 10px", textAlign: "right" }}
           />
+          <span className="calm-note">{a.currency || 'USD'}</span>
           <button
             onClick={() => setManaging((m) => !m)}
             aria-label={`Manage ${a.name}`}
@@ -220,7 +223,7 @@ function ManagePanel({ a, onDone }: { a: Account; onDone: () => void }) {
   return (
     <div style={{ display: "grid", gap: 16, borderTop: "1px solid var(--fl-line)", paddingTop: 12 }}>
       <div style={{ display: "grid", gap: 8 }}>
-        <span style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--fl-muted)" }}>Record a balance as of a date</span>
+        <span style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--fl-muted)" }}>Record a balance as of a date · {a.currency || 'USD'}</span>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <input type="date" aria-label={`Snapshot date for ${a.name}`} value={snapDate} onChange={(e) => setSnapDate(e.target.value)} style={pill} />
           <input type="number" placeholder="Balance" aria-label={`Snapshot balance for ${a.name}`} value={snapBal} onChange={(e) => setSnapBal(e.target.value)} style={{ ...pill, width: 140 }} />
@@ -253,7 +256,7 @@ function ManagePanel({ a, onDone }: { a: Account; onDone: () => void }) {
 }
 
 export default function NetWorth() {
-  const { personId, label } = usePersona();
+  const { personId, label, people } = usePersona();
   const { currency } = useCurrency();
   const [data, setData] = useState<NetWorthData | null>(null);
   const [proj, setProj] = useState<NetWorthProjection | null>(null);
@@ -282,7 +285,7 @@ export default function NetWorth() {
 
   const commitBalance = (a: Account, value: string) => {
     const next = Number(value);
-    if (Number.isFinite(next) && next >= 0 && next !== a.balance) {
+    if (Number.isFinite(next) && next >= 0 && next !== (a.original_balance ?? a.balance)) {
       updateAccountBalance(a.id, next).then(load);
     }
   };
@@ -291,7 +294,7 @@ export default function NetWorth() {
     const bal = Number(balance);
     const nm = name.trim();
     if (nm && Number.isFinite(bal) && bal >= 0) {
-      addAccount({ personId, name: nm, kind, isAsset: isAssetKind(kind), balance: bal }).then(() => {
+      addAccount({ personId, name: nm, kind, isAsset: isAssetKind(kind), balance: bal, currency }).then(() => {
         setName(""); setKind("checking"); setBalance(""); setAdding(false); load();
       });
     }
@@ -350,7 +353,7 @@ export default function NetWorth() {
             Household breakdown
           </span>
           {split.map((s) => {
-            const color = s.name === "Ido" ? "var(--persona-you)" : s.name === "Aviv" ? "var(--persona-spouse)" : "var(--fl-muted)";
+            const color = personaInkForPerson(s.person_id, people?.length ? people : split.filter(person => person.person_id != null).map(person => ({ id: person.person_id, name: person.name })));
             return (
               <div key={s.name} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13 }}>
                 <span style={{ width: 9, height: 9, borderRadius: "50%", background: color }} />

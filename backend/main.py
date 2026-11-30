@@ -7,6 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from modules import database as db
 from modules.paths import bundle_dir
 from backend.api import analysis, budgets, categories, events, fx, goals, imports, insights, networth, overview, people, recurring, transactions, vendors
+from backend.api import home, intake, planning, sources
 
 # Bundled, read-only resources: the project root in dev, PyInstaller's extraction
 # dir in the frozen exe. Both keep web/dist and docs at the same relative paths.
@@ -14,6 +15,16 @@ DIST_DIR = bundle_dir() / "web" / "dist"
 GUIDE_FILE = bundle_dir() / "docs" / "USER_GUIDE.html"
 
 health = APIRouter()
+
+
+class AppStaticFiles(StaticFiles):
+    """Serve only known application routes through the React shell."""
+    async def get_response(self, path, scope):
+        routes = {'trends','plan','security','sources','transactions','analysis','budgets','recurring',
+                  'goals','networth','events','studio','settings','insights','import','guide'}
+        if path.strip('/') in routes and scope['method'] in ('GET','HEAD'):
+            return await super().get_response('index.html',scope)
+        return await super().get_response(path,scope)
 
 
 @health.get("/health")
@@ -38,6 +49,7 @@ def create_app() -> FastAPI:
     app.include_router(people.router, prefix="/api")
     app.include_router(transactions.router, prefix="/api")
     app.include_router(overview.router, prefix="/api")
+    app.include_router(home.router, prefix="/api")
     app.include_router(budgets.router, prefix="/api")
     app.include_router(recurring.router, prefix="/api")
     app.include_router(goals.router, prefix="/api")
@@ -49,6 +61,9 @@ def create_app() -> FastAPI:
     app.include_router(events.router, prefix="/api")
     app.include_router(analysis.router, prefix="/api")
     app.include_router(fx.router, prefix="/api")
+    app.include_router(intake.router, prefix="/api")
+    app.include_router(planning.router, prefix="/api")
+    app.include_router(sources.router, prefix="/api")
 
     # Standalone, portable copy of the user guide (docs/USER_GUIDE.html) — a
     # self-contained HTML doc viewable directly, even before the SPA is built.
@@ -63,7 +78,7 @@ def create_app() -> FastAPI:
     # where there's no frontend yet -- send the bare root to the API docs so
     # http://localhost:8000 lands somewhere useful instead of a 404.
     if DIST_DIR.is_dir():
-        app.mount("/", StaticFiles(directory=DIST_DIR, html=True), name="spa")
+        app.mount("/", AppStaticFiles(directory=DIST_DIR, html=True), name="spa")
     else:
         @app.get("/", include_in_schema=False)
         def root():

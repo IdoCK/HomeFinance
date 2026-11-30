@@ -93,7 +93,7 @@ export function BarChartR({
           <Legend items={colored.map((s) => ({ label: s.name, color: s.color, total: s.total }))} />
         </div>
       )}
-      <table style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap", border: 0 }}>
+      <div className="sr-only"><table>
         <caption>{ariaLabel}</caption>
         <thead>
           <tr>
@@ -109,7 +109,7 @@ export function BarChartR({
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
     </div>
   );
 }

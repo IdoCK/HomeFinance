@@ -1,6 +1,7 @@
 from typing import Optional
+from datetime import date
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 
 from modules import database as db
 from modules import analytics
@@ -19,7 +20,7 @@ def list_goals(person_id: Optional[int] = None, display: str = "USD"):
     # goal_progress can compute pace status and projected completion.
     # fx.base_txns converts each transaction's amount to the USD pivot so
     # analytics.monthly_savings sums one currency across all accounts.
-    txns = fx.base_txns(db.get_transactions(person_id if person_id is not None else None))
+    txns = fx.base_txns(db.get_effective_transactions(person_id if person_id is not None else None))
     savings_df = analytics.monthly_savings(txns)
     avg_monthly_savings: Optional[float] = None
     if not savings_df.empty and "savings" in savings_df.columns:
@@ -29,13 +30,29 @@ def list_goals(person_id: Optional[int] = None, display: str = "USD"):
         else:
             avg_monthly_savings = float(savings_df["savings"].mean())
 
-    out = analytics.goal_progress(goals, actual_monthly_savings=avg_monthly_savings)
-
-    f = fx.display_factor(display) or 1.0
-    if f != 1.0:
-        # Scale money fields; leave status (str) and projected_completion (date str) untouched.
+    if any(t.get("rate_stale") and t.get("included", 1) for t in txns):
+        avg_monthly_savings = None
+    today = date.today().isoformat()
+    f = fx.display_factor(display)
+    out = []
+    for goal in goals:
+        currency = goal.get("currency", "USD")
+        target = fx.to_base(goal["target_amount"], currency, today)
+        saved = fx.to_base(goal["saved_amount"], currency, today)
+        original = {"original_target_amount": goal["target_amount"],
+                    "original_saved_amount": goal["saved_amount"],
+                    "original_currency": currency, "display_currency": display}
+        if target is None or saved is None:
+            out.append({**goal, **original, "target_amount": None, "saved_amount": None,
+                        "percent": None, "monthly_needed": None, "status": None,
+                        "projected_completion": None, "rate_stale": True})
+            continue
+        progress = analytics.goal_progress([{**goal, "target_amount": target, "saved_amount": saved}],
+                                          actual_monthly_savings=avg_monthly_savings)[0]
         keys = ("target_amount", "saved_amount", "monthly_needed")
-        out = [{**g, **{k: (None if g.get(k) is None else round(g[k] * f, 2)) for k in keys}} for g in out]
+        out.append({**progress, **original, "rate_stale": f is None,
+                    **{k: None if f is None or progress.get(k) is None else round(progress[k] * f, 2)
+                       for k in keys}})
     return out
 
 
@@ -48,7 +65,18 @@ def create_goal(body: GoalCreate):
 
 @router.patch("/{goal_id}")
 def update_goal(goal_id: int, body: GoalSavedUpdate):
-    db.update_goal_saved(goal_id, body.saved_amount)
+    goal = next((g for g in db.get_goals() if g["id"] == goal_id), None)
+    if goal is None:
+        raise HTTPException(404, "Goal not found")
+    saved = body.saved_amount
+    currency = goal.get("currency", "USD")
+    if body.currency is not None and body.currency != currency:
+        today = date.today().isoformat()
+        base = fx.to_base(saved, body.currency, today)
+        saved = fx.convert(base, currency, today)
+        if saved is None:
+            raise HTTPException(422, "Exchange rate unavailable; enter the amount in the goal's original currency")
+    db.update_goal_saved(goal_id, saved)
     return {"ok": True}
 
 

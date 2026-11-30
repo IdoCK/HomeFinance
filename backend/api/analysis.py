@@ -15,6 +15,7 @@ from fastapi import APIRouter, Query
 from modules import database as db
 from modules import analytics
 from modules import fx
+from backend.api.money_guard import require_money
 
 router = APIRouter(prefix="/analysis", tags=["analysis"])
 
@@ -68,11 +69,22 @@ def _filters(*, date_from, date_to, day_type, dow, months, categories, event):
     return kw
 
 
+def _filtered_money_rows(txns, filters):
+    # The generic engine filter omits rows without an amount. Keep their identity
+    # while evaluating dates/categories, then restore the unknown amount so the
+    # aggregate guard can reject an affected selection instead of losing rows.
+    if not filters:
+        return txns
+    candidates = [{**t, 'amount': 0.0 if t.get('amount') is None else t['amount']} for t in txns]
+    selected_ids = {t['id'] for t in analytics.filter_transactions(candidates, **filters)}
+    return [t for t in txns if t['id'] in selected_ids]
+
+
 @router.get("/filter-options")
 def filter_options(person_id: Optional[int] = None):
     """Distinct months, categories and (named) events available for this persona —
     populates the shared filter bar's selects."""
-    txns = db.get_transactions(person_id)
+    txns = db.get_effective_transactions(person_id)
     months = sorted({(t.get("date") or "")[:7] for t in txns if t.get("date")})
     categories = sorted({t.get("category") for t in txns if t.get("category")})
     scope = person_id if person_id is not None else "all"
@@ -97,13 +109,12 @@ def category_trend(
     """Spending per category over time (one series per category). `rollup` groups
     categories under their parent. Series align to the returned `months` order.
     Analytics run on the USD base; money is scaled to `display` last."""
-    txns = fx.base_txns(db.get_transactions(person_id))
-    f = fx.display_factor(display) or 1.0
+    txns = fx.base_txns(db.get_effective_transactions(person_id))
     kw = _filters(date_from=date_from, date_to=date_to, day_type=day_type, dow=dow,
                   months=months, categories=categories,
                   event=_event(person_id, event_id))
-    if kw:
-        txns = analytics.filter_transactions(txns, **kw)
+    txns = _filtered_money_rows(txns, kw)
+    f = require_money(txns, display)
 
     pivot = analytics.spending_by_category_over_time(txns)
     if pivot.empty:
@@ -147,17 +158,16 @@ def drill(
     'rows' (needs cat + vendor) -> the underlying transactions.
     Returns {level, items:[{name,value}], rows:[...]} — items for category/vendor,
     rows for the leaf. Analytics run on the USD base, scaled to `display` last."""
-    txns = fx.base_txns(db.get_transactions(person_id))
-    f = fx.display_factor(display) or 1.0
+    txns = fx.base_txns(db.get_effective_transactions(person_id))
     kw = _filters(date_from=date_from, date_to=date_to, day_type=day_type, dow=dow,
                   months=months, categories=categories,
                   event=_event(person_id, event_id))
-    if kw:
-        txns = analytics.filter_transactions(txns, **kw)
+    txns = _filtered_money_rows(txns, kw)
+    f = require_money(txns, display)
     rules = _vendor_rules(person_id)
 
     if level == "rows":
-        cat_txns = [t for t in txns if t.get("category") == cat]
+        cat_txns = [t for t in txns if t.get("category") == cat and t.get('included', 1)]
         rows = analytics.drill(cat_txns, "rows", parent=vendor, vendor_rules=rules)
         rows = [{"date": t.get("date"), "description": t.get("description"),
                  "amount": _scale(float(t.get("amount") or 0.0), f), "category": t.get("category")}
@@ -197,13 +207,12 @@ def compare(
     splits that into bucket A vs B. Returns grouped-bar-ready data:
     {buckets:[{label,total,per_day,n_days}×2], labels:{a,b}, categories:[{name,a,b}]}.
     Analytics run on the USD base, scaled to `display` last."""
-    txns = fx.base_txns(db.get_transactions(person_id))
-    f = fx.display_factor(display) or 1.0
+    txns = fx.base_txns(db.get_effective_transactions(person_id))
     kw = _filters(date_from=date_from, date_to=date_to, day_type=day_type, dow=dow,
                   months=months, categories=categories,
                   event=_event(person_id, event_id))
-    if kw:
-        txns = analytics.filter_transactions(txns, **kw)
+    txns = _filtered_money_rows(txns, kw)
+    f = require_money(txns, display)
 
     if preset == "month_vs_month":
         present = sorted({(t.get("date") or "")[:7] for t in txns if t.get("date")})
@@ -263,13 +272,12 @@ def overlap(
         return {"available": False, "a": None, "b": None, "shared": 0, "rows": []}
     a_p, b_p = people[0], people[1]
 
-    txns = fx.base_txns(db.get_transactions(None))  # household; never person-scoped
-    f = fx.display_factor(display) or 1.0
+    txns = fx.base_txns(db.get_effective_transactions(None))  # household; never person-scoped
     kw = _filters(date_from=date_from, date_to=date_to, day_type=day_type, dow=dow,
                   months=months, categories=categories,
                   event=_event(None, event_id))
-    if kw:
-        txns = analytics.filter_transactions(txns, **kw)
+    txns = _filtered_money_rows(txns, kw)
+    f = require_money(txns, display)
 
     rows = analytics.user_overlap(txns, a_p["id"], b_p["id"])
     a_spend = sum(r["a_spend"] for r in rows)

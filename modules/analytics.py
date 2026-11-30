@@ -17,6 +17,10 @@ def _df(transactions):
         df = df[df["included"] != 0]
         if df.empty:
             return df
+    if "amount" in df.columns:
+        df = df[df["amount"].notna()]
+        if df.empty:
+            return df
     df["date"] = pd.to_datetime(df["date"])
     df["month"] = df["date"].dt.to_period("M").astype(str)
     return df
@@ -26,7 +30,7 @@ def _df(transactions):
 # (e.g. an Amazon return credit), which should reduce that category's spend
 # rather than count as income. A positive from any other source (bank, generic)
 # is real money in (payroll, interest, …) and counts as income.
-_SPEND_SOURCES = {"credit_card", "amazon"}
+_SPEND_SOURCES = {"credit_card", "card", "amazon"}  # card is the explicit legacy feed alias
 
 
 def _split(df):
@@ -961,7 +965,7 @@ def recurring_charges(txns, vendor_rules=None):
     classified 'fixed' (amount barely varies) or 'variable' (regular cadence,
     varying amount — usage-based bills like phone/electric). Returns a list of
     dicts sorted by (confidence, monthly_cost) descending."""
-    df = _df(txns)
+    df = _df([t for t in txns if t.get('classification', 'auto') in ('auto', 'recurring')])
     if df.empty:
         return []
     s = _split(df)

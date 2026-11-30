@@ -12,6 +12,7 @@ so it starts immediately. Use run_api.py instead for the hot-reload dev workflow
 (API on :8000 + `npm run dev` on :5173).
 """
 
+import argparse
 import shutil
 import socket
 import subprocess
@@ -76,9 +77,24 @@ def _open_when_ready(url: str) -> None:
     webbrowser.open(url)
 
 
-def main() -> None:
+def _port_number(value: str) -> int:
+    try:
+        port = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError('Port must be a number between 1 and 65535')
+    if not 1 <= port <= 65535:
+        raise argparse.ArgumentTypeError('Port must be between 1 and 65535')
+    return port
+
+
+def main(argv=None) -> None:
+    parser = argparse.ArgumentParser(description='Run the local HomeFinance app')
+    parser.add_argument('--port', type=_port_number, default=DEFAULT_PORT,
+                        help='Preferred local port (default: 8000; another free port is used if occupied)')
+    parser.add_argument('--no-browser', action='store_true', help='Run without opening a browser window')
+    args = parser.parse_args(argv)
     ensure_frontend()
-    port = _choose_port(DEFAULT_PORT)
+    port = _choose_port(args.port)
     url = f"http://{HOST}:{port}"
 
     # Import AFTER the SPA is built: backend.main decides at import time whether
@@ -86,9 +102,12 @@ def main() -> None:
     import uvicorn
     from backend.main import app
 
-    print(f"\n  HomeFinance is running at {url}")
-    print("  Your browser will open automatically. Press Ctrl+C here to stop.\n")
-    threading.Thread(target=_open_when_ready, args=(url,), daemon=True).start()
+    print(f"\n  HomeFinance is running at {url}", flush=True)
+    if not args.no_browser:
+        print("  Your browser will open automatically. Press Ctrl+C here to stop.\n", flush=True)
+        threading.Thread(target=_open_when_ready, args=(url,), daemon=True).start()
+    else:
+        print("  Press Ctrl+C here to stop.\n", flush=True)
     uvicorn.run(app, host=HOST, port=port, log_level="warning")
 
 

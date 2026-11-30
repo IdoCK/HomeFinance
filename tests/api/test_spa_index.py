@@ -30,3 +30,13 @@ def test_serves_index_when_dist_present(tmp_path, monkeypatch):
     assert r.status_code == 200
     assert "HomeFinance" in r.text
     assert client.get("/api/health").json() == {"status": "ok"}
+
+    # Reloading a known client-side page must serve the SPA shell; missing
+    # assets and unknown API paths must retain their real error response.
+    for route in ('/trends','/plan','/security','/sources','/transactions','/analysis',
+                  '/budgets','/recurring','/goals','/networth','/events','/studio',
+                  '/settings','/insights','/import','/guide'):
+        assert client.get(route).status_code == 200
+        assert 'HomeFinance' in client.get(route).text
+    assert client.get('/api/does-not-exist').status_code == 404
+    assert client.get('/assets/does-not-exist.js').status_code == 404

@@ -9,6 +9,7 @@ import { formatMoney } from "@/components/money";
 import { useCurrency } from "@/lib/currency";
 import { BarChartR } from "@/components/charts/r-bar-chart";
 import { Loading } from "@/components/loading";
+import { FinancialUnavailable } from "@/components/financial-unavailable";
 
 /** Compare tab: split the filtered universe into two buckets (weekday/weekend or
  *  the two most recent months) and rank categories side-by-side. The measure
@@ -19,33 +20,36 @@ export function CompareTab({ personId, filters }: { personId?: number; filters: 
   const [preset, setPreset] = useState<ComparePreset>("weekdays_weekends");
   const [metric, setMetric] = useState<CompareMetric>("spend");
   const [data, setData] = useState<CompareResult | null>(null);
+  const [error, setError] = useState(false);
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     let alive = true;
     setData(null);
+    setError(false);
     getCompare({ personId, preset, metric, filters, display: currency })
       .then((d) => alive && setData(d))
-      .catch(() => alive && setData(null));
+      .catch(() => alive && setError(true));
     return () => { alive = false; };
-  }, [personId, filters, preset, metric, currency]);
+  }, [personId, filters, preset, metric, currency, retry]);
 
   const bucketValue = (b: { total: number; per_day: number }) => (metric === "per_day" ? b.per_day : b.total);
 
   return (
     <div style={{ display: "grid", gap: 14 }}>
       <section className="frosted-card" style={{ padding: 14, display: "flex", flexWrap: "wrap", gap: 14, alignItems: "center" }}>
-        <div role="group" aria-label="Comparison" style={{ display: "inline-flex", gap: 6 }}>
+        <div role="group" aria-label="Comparison" style={{ display: "inline-flex", flexWrap: "wrap", maxWidth: "100%", gap: 6 }}>
           <Pill active={preset === "weekdays_weekends"} onClick={() => setPreset("weekdays_weekends")}>Weekdays vs weekends</Pill>
           <Pill active={preset === "month_vs_month"} onClick={() => setPreset("month_vs_month")}>This vs last month</Pill>
         </div>
-        <div role="group" aria-label="Measure" style={{ display: "inline-flex", gap: 6, marginLeft: "auto" }}>
+        <div role="group" aria-label="Measure" style={{ display: "inline-flex", flexWrap: "wrap", maxWidth: "100%", gap: 6, marginLeft: "auto" }}>
           <Pill active={metric === "spend"} onClick={() => setMetric("spend")}>Total</Pill>
           <Pill active={metric === "per_day"} onClick={() => setMetric("per_day")}>Per day</Pill>
         </div>
       </section>
 
       <section className="frosted-card" style={{ padding: 16, display: "grid", gap: 16 }}>
-        {data == null ? (
+        {error ? <FinancialUnavailable retry={() => setRetry(value => value + 1)} /> : data == null ? (
           <Loading rows={3} />
         ) : (
           <>
