@@ -14,7 +14,6 @@ const groups = [
   { name: 'Wealth', links: [['/networth', 'Net worth', Landmark], ['/security', 'Financial Security', ShieldCheck]] },
   { name: 'Tools', links: [['/sources', 'Sources', Layers], ['/import', 'Import statements', Upload], ['/studio', 'Studio', ChartLine], ['/insights', 'AI insights', Sparkles], ['/settings', 'Settings', Settings], ['/guide', 'Guide', BookOpen]] },
 ];
-const navigation = isBrowserDemo ? groups.map(group => ({ ...group, links: group.links.filter(([to]) => browserDemoRoutes.has(to)) })).filter(group => group.links.length) : groups;
 const logo = `${import.meta.env.BASE_URL}homefinancelogo.png`;
 export function CalmSidebar({ onMobileOpenChange }) {
   const [open, setOpen] = useState(false);
@@ -51,9 +50,15 @@ export function CalmSidebar({ onMobileOpenChange }) {
         <legend>Household view</legend>
         <div>{[['joint', 'Household'], ['you', names.you], ['spouse', names.spouse]].map(([key, label]) => <button key={key} type="button" data-persona-choice={key} aria-pressed={selectedPersona === key} onClick={() => { if (selectedPersona !== key) setPersona(key); }}>{label}</button>)}</div>
       </fieldset>
-      <nav aria-label="Main navigation" className="calm-main-nav">{navigation.map((group) => <div className="finance-nav-group" key={group.name}>
+      <nav aria-label="Main navigation" className="calm-main-nav">{groups.map((group) => <div className="finance-nav-group" key={group.name}>
         <h2>{group.name}</h2>
-        {group.links.map(([to, label, Icon]) => <NavLink viewTransition={supportsSectionMotion()} key={to} to={to} end={to === '/'} onClick={() => close()} className={({ isActive }) => cn('calm-nav-link', isActive && 'active')}><Icon size={17} strokeWidth={1.7} aria-hidden /><span>{label}</span></NavLink>)}
+        {group.links.map(([to, label, Icon]) => {
+          const content = <><Icon size={17} strokeWidth={1.7} aria-hidden /><span>{label}</span></>;
+          if (isBrowserDemo && !browserDemoRoutes.has(to)) {
+            return <span key={to} role="link" aria-disabled="true" className="calm-nav-link" title="Available in the Windows app">{content}</span>;
+          }
+          return <NavLink viewTransition={supportsSectionMotion()} key={to} to={to} end={to === '/'} onClick={() => close()} className={({ isActive }) => cn('calm-nav-link', isActive && 'active')}>{content}</NavLink>;
+        })}
       </div>)}</nav>
       <div className="calm-sidebar-bottom">
         <label>Display currency<select aria-label="Display currency" value={currency} onChange={(e) => setCurrency(e.target.value)}><option value="USD">USD · $</option><option value="ILS">ILS · ₪</option></select></label>
