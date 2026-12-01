@@ -13,6 +13,7 @@ so it starts immediately. Use run_api.py instead for the hot-reload dev workflow
 """
 
 import argparse
+import os
 import shutil
 import socket
 import subprocess
@@ -92,7 +93,13 @@ def main(argv=None) -> None:
     parser.add_argument('--port', type=_port_number, default=DEFAULT_PORT,
                         help='Preferred local port (default: 8000; another free port is used if occupied)')
     parser.add_argument('--no-browser', action='store_true', help='Run without opening a browser window')
+    parser.add_argument('--demo', action='store_true', help='Open a separate ledger with fictional example data')
     args = parser.parse_args(argv)
+    if args.demo:
+        os.environ['HOMEFINANCE_DEMO'] = '1'
+        from modules.demo import seed_if_missing
+
+        seed_if_missing()
     ensure_frontend()
     port = _choose_port(args.port)
     url = f"http://{HOST}:{port}"

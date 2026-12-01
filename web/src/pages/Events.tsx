@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { PersonaName, holdingPersonaLayout } from "@/components/period-motion";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { pillStyle as pill } from "@/lib/ui";
 import {
   getEvents, createEvent, deleteEvent, getEventTransactions, setEventTags,
@@ -7,6 +8,8 @@ import {
 import { usePersona } from "@/lib/persona";
 import { useCurrency } from "@/lib/currency";
 import { Money, formatMoney } from "@/components/money";
+import { Loading } from "@/components/loading";
+import { FinancialUnavailable } from "@/components/financial-unavailable";
 
 // Engine membership kinds (event_mask): a date window, a repeating day-rule, or
 // pure manual tagging. Any kind also unions in hand-tagged stragglers.
@@ -42,7 +45,13 @@ function membershipLabel(e: FinanceEvent): string | null {
 export default function Events() {
   const { personId, label } = usePersona();
   const { currency } = useCurrency();
-  const [events, setEvents] = useState<FinanceEvent[]>([]);
+  const scope = `${personId ?? 'household'}:${currency}`;
+  type EventRow = FinanceEvent & { rate_stale?: boolean; counted_txn_count?: number };
+  const [result, setResult] = useState<{ scope: string; events: EventRow[]; error: boolean } | null>(null);
+  const events = result && (result.scope === scope || holdingPersonaLayout()) ? result.events : [];
+  const error = result?.scope === scope && result.error;
+  const loading = !result || (result.scope !== scope && !holdingPersonaLayout());
+  const request = useRef(0);
   const [name, setName] = useState("");
   const [kind, setKind] = useState("tagged");
   const [startDate, setStartDate] = useState("");
@@ -53,10 +62,12 @@ export default function Events() {
   const [selected, setSelected] = useState<Set<number>>(new Set());
 
   const load = useCallback(
-    () => getEvents({ personId, display: currency }).then(setEvents).catch(() => setEvents([])),
-    [personId, currency],
+    () => { const version = ++request.current; return getEvents({ personId, display: currency })
+      .then(events => { if (request.current === version) setResult({ scope, events, error: false }); })
+      .catch(() => { if (request.current === version) setResult({ scope, events: [], error: true }); }); },
+    [personId, currency, scope],
   );
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); return () => { request.current += 1; }; }, [load]);
 
   const toggleDow = (d: number) =>
     setDow((cur) => (cur.includes(d) ? cur.filter((x) => x !== d) : [...cur, d]));
@@ -88,7 +99,7 @@ export default function Events() {
   return (
     <div style={{ display: "grid", gap: 16, maxWidth: 820 }}>
       <header style={{ display: "flex", alignItems: "baseline", gap: 12 }}>
-        <h1 style={{ fontWeight: 800, letterSpacing: "-0.03em", fontSize: 24, margin: 0 }}>Events · {label}</h1>
+        <h1 style={{ fontWeight: 800, letterSpacing: "-0.03em", fontSize: 24, margin: 0 }}>Events · <PersonaName>{label}</PersonaName></h1>
         <span style={{ color: "var(--fl-muted)", fontSize: 13 }}>tag spending to trips, projects & occasions</span>
       </header>
 
@@ -104,10 +115,9 @@ export default function Events() {
           </>
         )}
         {kind === "recurring" && (
-          <span role="group" aria-label="Repeating days" style={{ display: "inline-flex", gap: 4 }}>
+          <span role="group" aria-label="Repeating days" style={{ display: "inline-flex", flexWrap: "wrap", gap: 4 }}>
             {DOW.map(({ d, label }) => (
-              <button key={d} onClick={() => toggleDow(d)} aria-label={`Day ${label}`} aria-pressed={dow.includes(d)}
-                style={{ ...pill, padding: "4px 8px", fontWeight: dow.includes(d) ? 700 : 400, color: dow.includes(d) ? "var(--persona-solid)" : "var(--fl-muted)" }}>
+              <button className="finance-choice" key={d} onClick={() => toggleDow(d)} aria-label={`Day ${label}`} aria-pressed={dow.includes(d)}>
                 {label}
               </button>
             ))}
@@ -116,7 +126,9 @@ export default function Events() {
         <button onClick={add} style={{ ...pill, fontWeight: 700, color: "var(--persona-solid)" }}>Add event</button>
       </section>
 
-      {events.length === 0 && (
+      {error && <FinancialUnavailable retry={load} />}
+      {loading && <Loading rows={2} />}
+      {events.length === 0 && !error && !loading && (
         <section className="frosted-card" style={{ padding: 32, textAlign: "center", color: "var(--fl-muted)" }}>
           No events yet. Create one, then tag the transactions that belong to it.
         </section>
@@ -134,7 +146,8 @@ export default function Events() {
                 </span>
               )}
               <span style={{ color: "var(--fl-muted)", fontSize: 13 }}>
-                {e.txn_count} transaction{e.txn_count === 1 ? "" : "s"} · <Money value={e.total} colored />
+                {e.txn_count} transaction{e.txn_count === 1 ? "" : "s"} tagged · Net total: {e.total == null ? 'Not available' : <Money value={e.total} colored />}
+                {e.counted_txn_count != null && <small style={{ display: 'block' }}>{e.counted_txn_count} counted in this scope · posted, included rows only</small>}
               </span>
               <span style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
                 <button onClick={() => openEditor(e.id)} aria-label={`Tag transactions for ${e.name}`}
@@ -146,6 +159,8 @@ export default function Events() {
               </span>
             </div>
 
+            {e.rate_stale && <p role="status" style={{ margin: 0, fontSize: 12, lineHeight: 1.8 }}>Exchange rates are missing for this total. Tagged membership is retained. <a href="/settings">Review exchange rates</a>.</p>}
+
             {editing === e.id && (
               <div style={{ display: "grid", gap: 6, borderTop: "1px solid var(--fl-line)", paddingTop: 12 }}>
                 {txns.length === 0 && <div style={{ color: "var(--fl-muted)", fontSize: 13 }}>No transactions to tag yet.</div>}
@@ -155,7 +170,7 @@ export default function Events() {
                       <input type="checkbox" checked={selected.has(t.id)} aria-label={`Tag ${t.description}`} onChange={() => toggle(t.id)} />
                       <span style={{ color: "var(--fl-muted)", fontVariantNumeric: "tabular-nums", minWidth: 86 }}>{t.date}</span>
                       <span style={{ flex: 1 }}>{t.description}</span>
-                      <span style={{ fontVariantNumeric: "tabular-nums" }}>{formatMoney(t.amount)}</span>
+                      <span style={{ fontVariantNumeric: "tabular-nums" }}>{t.amount == null ? 'Not available' : formatMoney(t.amount)}</span>
                     </label>
                   ))}
                 </div>

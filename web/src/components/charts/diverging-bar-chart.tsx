@@ -1,6 +1,8 @@
+import { Count } from "@/components/period-motion";
 import { formatMoney } from "@/components/money";
 import { barPct } from "./_svg";
 import { Legend } from "./legend";
+import { personaInkForPerson } from '@/lib/persona-identity';
 
 export type DivergingRow = { category: string; a: number; b: number; shared?: boolean };
 
@@ -18,8 +20,9 @@ export function DivergingBarChart({
   labelB: string;
   format?: (n: number) => string;
 }) {
-  const colorA = "var(--persona-you)"; // you / blue
-  const colorB = "var(--persona-spouse)"; // spouse / pink
+  const people = [{ id: 'a', name: labelA }, { id: 'b', name: labelB }];
+  const colorA = personaInkForPerson('a', people);
+  const colorB = personaInkForPerson('b', people);
   const max = Math.max(1, ...rows.flatMap((r) => [Math.abs(r.a), Math.abs(r.b)]));
 
   if (rows.length === 0) {
@@ -47,17 +50,17 @@ export function DivergingBarChart({
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <b style={{ width: 72, textAlign: "right", fontSize: 11.5, fontWeight: 800, color: colorA, fontVariantNumeric: "tabular-nums" }}>
-                {r.a ? format(r.a) : ""}
+                {r.a ? <Count value={r.a} format={format} /> : ""}
               </b>
               <div style={{ flex: 1, display: "flex", justifyContent: "flex-end", height: 9, background: "var(--fl-frame)", borderRadius: "99px 3px 3px 99px", overflow: "hidden" }}>
-                <span style={{ width: `${barPct(r.a, max)}%`, background: colorA, borderRadius: "99px 3px 3px 99px", transition: "width 240ms ease" }} />
+                <span className="period-bar reverse" style={{ width: `${barPct(r.a, max)}%`, background: colorA, borderRadius: "99px 3px 3px 99px", transition: "width 240ms ease" }} />
               </div>
               <span style={{ width: 1, alignSelf: "stretch", background: "var(--fl-line)" }} />
               <div style={{ flex: 1, display: "flex", justifyContent: "flex-start", height: 9, background: "var(--fl-frame)", borderRadius: "3px 99px 99px 3px", overflow: "hidden" }}>
-                <span style={{ width: `${barPct(r.b, max)}%`, background: colorB, borderRadius: "3px 99px 99px 3px", transition: "width 240ms ease" }} />
+                <span className="period-bar" style={{ width: `${barPct(r.b, max)}%`, background: colorB, borderRadius: "3px 99px 99px 3px", transition: "width 240ms ease" }} />
               </div>
               <b style={{ width: 72, textAlign: "left", fontSize: 11.5, fontWeight: 800, color: colorB, fontVariantNumeric: "tabular-nums" }}>
-                {r.b ? format(r.b) : ""}
+                {r.b ? <Count value={r.b} format={format} /> : ""}
               </b>
             </div>
           </div>

@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 import "./Guide.css";
+import GuideCurrent from './GuideCurrent';
+
+export default function Guide() { return <GuideCurrent />; }
 
 // Sections drive the app-native sub-menu; clicking one smooth-scrolls the page
 // to that section, and a scroll-spy keeps the active item in sync while reading.
@@ -23,7 +26,7 @@ const SECTIONS: { id: string; label: string }[] = [
   { id: "data", label: "Your data" },
 ];
 
-export default function Guide() {
+export function LegacyGuide() {
   const [active, setActive] = useState<string>(SECTIONS[0].id);
 
   const goTo = (id: string) => {
@@ -119,13 +122,13 @@ export default function Guide() {
             <div className="card">
               <h3>Person</h3>
               <p>
-                Switch between <span className="pill you">Ido</span>{" "}
-                <span className="pill spouse">Aviv</span>{" "}
+                Switch between <span className="pill you">Dom</span>{" "}
+                <span className="pill spouse">Abby</span>{" "}
                 <span className="pill joint">Joint</span>. Pick a person to see only
                 their money; <strong>Joint</strong> merges both for shared spending,
                 savings, goals and net worth.
               </p>
-              <p className="lead">"Ido" and "Aviv" are defaults — rename them on Settings.</p>
+              <p className="lead">"Dom" and "Abby" are defaults — rename them on Settings.</p>
             </div>
             <div className="card">
               <h3>Display currency</h3>
@@ -185,7 +188,7 @@ export default function Guide() {
                 <strong>Compare</strong> — put two slices side by side (two time windows,
                 weekdays vs. weekends, or two events).
               </li>
-              <li><strong>People</strong> — see where Ido and Aviv overlap and differ.</li>
+              <li><strong>People</strong> — see where Dom and Abby overlap and differ.</li>
             </ul>
             <p className="lead">You can also filter this page by Events (below).</p>
           </div>

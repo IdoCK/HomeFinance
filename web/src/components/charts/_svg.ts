@@ -1,7 +1,7 @@
 // Shared helpers for the remaining hand-rolled visuals — the div-based bars
 // (grouped/diverging) and the proportional dot-matrix, which a charting library
 // doesn't draw well. The time-series charts (line/area/sparkline) have moved to
-// Recharts; alongside the existing SVG chart components. Some path/scale helpers here are retained
+// Recharts. Some path/scale helpers here are retained
 // for their unit tests and any future bespoke SVG.
 
 export type Pt = { x: number; y: number };

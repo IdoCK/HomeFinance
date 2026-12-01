@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { PersonaName, Count } from "@/components/period-motion";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { pillStyle as pill } from "@/lib/ui";
 import { getNetWorth, getNetWorthProjection, getNetWorthGrowth, addAccount, updateAccountBalance, deleteAccount, getReconciliation, getAccountHistory, getAccountImports, recordAccountSnapshot, populateFromStatements, type Account, type AccountSnapshot, type StatementImport, type NetWorthData, type NetWorthProjection, type NetWorthGrowth, type ReconciliationResult, type StatementReconciliation } from "@/lib/api";
 import { usePersona } from "@/lib/persona";
+import { personaInkForPerson } from '@/lib/persona-identity';
 import { useCurrency } from "@/lib/currency";
 import { getAssumedReturn } from "@/lib/prefs";
 import { Money, formatMoney } from "@/components/money";
@@ -99,7 +101,7 @@ function ProjectionCard({ p }: { p: NetWorthProjection }) {
           ~<Money value={finalComp} /> in {years} years
         </span>
         <span style={{ marginLeft: "auto", fontSize: 12, color: "var(--fl-muted)" }}>
-          {formatMoney(p.monthly_savings)}/mo · {ratePct}% assumed return
+          <Count value={p.monthly_savings} format={formatMoney} />/mo · {ratePct}% assumed return
         </span>
       </div>
       <LineChart
@@ -158,11 +160,13 @@ function AccountRow({ a, onSave, onRemove, onChanged }: {
         <span style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8 }}>
           <input
             type="number"
-            defaultValue={a.balance}
+            key={`${a.id}-${a.original_balance ?? a.balance}`}
+            defaultValue={a.original_balance ?? a.balance}
             aria-label={`Balance for ${a.name}`}
             onBlur={(e) => onSave(a, e.target.value)}
             style={{ ...pill, width: 130, padding: "4px 10px", textAlign: "right" }}
           />
+          <span className="calm-note">{a.currency || 'USD'}</span>
           <button
             onClick={() => setManaging((m) => !m)}
             aria-label={`Manage ${a.name}`}
@@ -220,7 +224,7 @@ function ManagePanel({ a, onDone }: { a: Account; onDone: () => void }) {
   return (
     <div style={{ display: "grid", gap: 16, borderTop: "1px solid var(--fl-line)", paddingTop: 12 }}>
       <div style={{ display: "grid", gap: 8 }}>
-        <span style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--fl-muted)" }}>Record a balance as of a date</span>
+        <span style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--fl-muted)" }}>Record a balance as of a date · {a.currency || 'USD'}</span>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <input type="date" aria-label={`Snapshot date for ${a.name}`} value={snapDate} onChange={(e) => setSnapDate(e.target.value)} style={pill} />
           <input type="number" placeholder="Balance" aria-label={`Snapshot balance for ${a.name}`} value={snapBal} onChange={(e) => setSnapBal(e.target.value)} style={{ ...pill, width: 140 }} />
@@ -253,7 +257,7 @@ function ManagePanel({ a, onDone }: { a: Account; onDone: () => void }) {
 }
 
 export default function NetWorth() {
-  const { personId, label } = usePersona();
+  const { personId, label, people } = usePersona();
   const { currency } = useCurrency();
   const [data, setData] = useState<NetWorthData | null>(null);
   const [proj, setProj] = useState<NetWorthProjection | null>(null);
@@ -264,25 +268,41 @@ export default function NetWorth() {
   const [kind, setKind] = useState("checking");
   const [balance, setBalance] = useState("");
 
-  const load = useCallback(
-    () => getNetWorth({ personId, display: currency }).then(setData).catch(() => setData(null)),
-    [personId, currency],
-  );
+  const scope = `${personId ?? "household"}:${currency}`;
+  const currentScope = useRef(scope);
+  currentScope.current = scope;
+  const version = useRef(0);
+  const load = useCallback(async () => {
+    if (currentScope.current !== scope) return;
+    const request = ++version.current;
+    try {
+      const data = await getNetWorth({ personId, display: currency });
+      if (version.current === request && currentScope.current === scope) setData(data);
+    } catch {
+      if (version.current === request && currentScope.current === scope) setData(null);
+    }
+  }, [personId, currency, scope]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
-    getReconciliation(personId).then(setRecon).catch(() => setRecon(null));
+    let alive = true;
+    getReconciliation(personId).then(value => alive && setRecon(value)).catch(() => alive && setRecon(null));
+    return () => { alive = false; };
   }, [personId]);
   useEffect(() => {
+    let alive = true;
     getNetWorthProjection({ personId, display: currency, annualReturn: getAssumedReturn() })
-      .then(setProj).catch(() => setProj(null));
+      .then(value => alive && setProj(value)).catch(() => alive && setProj(null));
+    return () => { alive = false; };
   }, [personId, currency]);
   useEffect(() => {
-    getNetWorthGrowth({ personId, display: currency }).then(setGrowth).catch(() => setGrowth(null));
+    let alive = true;
+    getNetWorthGrowth({ personId, display: currency }).then(value => alive && setGrowth(value)).catch(() => alive && setGrowth(null));
+    return () => { alive = false; };
   }, [personId, currency]);
 
   const commitBalance = (a: Account, value: string) => {
     const next = Number(value);
-    if (Number.isFinite(next) && next >= 0 && next !== a.balance) {
+    if (Number.isFinite(next) && next >= 0 && next !== (a.original_balance ?? a.balance)) {
       updateAccountBalance(a.id, next).then(load);
     }
   };
@@ -291,7 +311,7 @@ export default function NetWorth() {
     const bal = Number(balance);
     const nm = name.trim();
     if (nm && Number.isFinite(bal) && bal >= 0) {
-      addAccount({ personId, name: nm, kind, isAsset: isAssetKind(kind), balance: bal }).then(() => {
+      addAccount({ personId, name: nm, kind, isAsset: isAssetKind(kind), balance: bal, currency }).then(() => {
         setName(""); setKind("checking"); setBalance(""); setAdding(false); load();
       });
     }
@@ -305,7 +325,7 @@ export default function NetWorth() {
   return (
     <div style={{ display: "grid", gap: 16 }}>
       <header style={{ display: "flex", alignItems: "baseline", gap: 12 }}>
-        <h1 style={{ fontWeight: 800, letterSpacing: "-0.03em", fontSize: 24, margin: 0 }}>Net Worth · {label}</h1>
+        <h1 style={{ fontWeight: 800, letterSpacing: "-0.03em", fontSize: 24, margin: 0 }}>Net Worth · <PersonaName>{label}</PersonaName></h1>
         <span style={{ color: "var(--fl-muted)", fontSize: 13 }}>assets minus liabilities</span>
       </header>
 
@@ -314,11 +334,11 @@ export default function NetWorth() {
           <div>
             {delta != null && (
               <div style={{ fontSize: 13, fontWeight: 700, color: deltaColor }}>
-                {delta > 0 ? "▲" : delta < 0 ? "▼" : ""} {formatMoney(Math.abs(delta))} since last snapshot
+                {delta > 0 ? "▲" : delta < 0 ? "▼" : ""} <Count value={Math.abs(delta)} format={formatMoney} /> since last snapshot
               </div>
             )}
             <div data-testid="networth-total" style={{ fontSize: 44, fontWeight: 800, letterSpacing: "-0.03em" }}>
-              {formatMoney(summary.net)}
+              <Count value={summary.net} format={formatMoney} />
             </div>
           </div>
           <div style={{ marginLeft: "auto", textAlign: "right", color: "var(--fl-muted)", fontSize: 13, fontVariantNumeric: "tabular-nums" }}>
@@ -350,7 +370,7 @@ export default function NetWorth() {
             Household breakdown
           </span>
           {split.map((s) => {
-            const color = s.name === "Ido" ? "var(--persona-you)" : s.name === "Aviv" ? "var(--persona-spouse)" : "var(--fl-muted)";
+            const color = personaInkForPerson(s.person_id, people?.length ? people : split.filter(person => person.person_id != null).map(person => ({ id: person.person_id, name: person.name })));
             return (
               <div key={s.name} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13 }}>
                 <span style={{ width: 9, height: 9, borderRadius: "50%", background: color }} />

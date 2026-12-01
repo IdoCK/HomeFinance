@@ -3,14 +3,14 @@ import { expect, test } from "vitest";
 import { DotMatrix } from "./dot-matrix";
 
 const segs = [
-  { value: 80, color: "#A855F7", label: "Ido" },
-  { value: 120, color: "#EC4899", label: "Aviv" },
+  { value: 80, color: "#A855F7", label: "Dom" },
+  { value: 120, color: "#EC4899", label: "Abby" },
 ];
 
 test("renders a text label per segment in the legend", () => {
   render(<DotMatrix segments={segs} />);
-  expect(screen.getByText("Ido")).toBeInTheDocument();
-  expect(screen.getByText("Aviv")).toBeInTheDocument();
+  expect(screen.getByText("Dom")).toBeInTheDocument();
+  expect(screen.getByText("Abby")).toBeInTheDocument();
 });
 
 test("segments carry a non-color shape cue (colorblind-safe)", () => {
@@ -25,11 +25,11 @@ test("the dot grid exposes an accessible label", () => {
   const { container } = render(<DotMatrix segments={segs} />);
   const grid = container.querySelector("[role='img']");
   expect(grid).toBeTruthy();
-  expect(grid?.getAttribute("aria-label")).toMatch(/Ido|Aviv/);
+  expect(grid?.getAttribute("aria-label")).toMatch(/Dom|Abby/);
 });
 
 test("bar variant also renders the legend labels", () => {
   render(<DotMatrix segments={segs} variant="bar" />);
-  expect(screen.getByText("Ido")).toBeInTheDocument();
-  expect(screen.getByText("Aviv")).toBeInTheDocument();
+  expect(screen.getByText("Dom")).toBeInTheDocument();
+  expect(screen.getByText("Abby")).toBeInTheDocument();
 });

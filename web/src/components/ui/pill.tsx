@@ -9,10 +9,8 @@ import { cn } from "@/lib/utils";
 // arbitrary-value utilities (`bg-[var(--…)]`), which Tailwind emits verbatim and
 // resolve the var chain at runtime, so light-mode pills stay legible in both states.
 const PILL =
-  "inline-flex items-center gap-1.5 rounded-full border border-[var(--fl-line)] bg-[var(--fl-card)] px-3 py-1.5 " +
-  "text-xs font-semibold text-[#4B5059] transition-colors hover:bg-[var(--fl-frame)] " +
-  "disabled:opacity-40 disabled:pointer-events-none " +
-  "data-[active=true]:bg-[var(--persona-solid)] data-[active=true]:text-white data-[active=true]:border-transparent";
+  "finance-pill inline-flex items-center gap-1.5 rounded-full border border-[var(--fl-line)] bg-[var(--fl-card)] px-3 py-1.5 " +
+  "text-xs font-semibold text-[var(--fl-muted)] disabled:opacity-40 disabled:pointer-events-none";
 
 type PillProps<E extends React.ElementType> = {
   as?: E;
@@ -23,10 +21,10 @@ type PillProps<E extends React.ElementType> = {
  *  granularity toggles. Polymorphic via `as` (button by default). */
 export function Pill<E extends React.ElementType = "button">({
   as,
-  active = false,
+  active,
   className,
   ...props
 }: PillProps<E>) {
   const Comp = (as ?? "button") as React.ElementType;
-  return <Comp data-active={active} className={cn(PILL, className)} {...props} />;
+  return <Comp data-active={active ?? false} aria-pressed={Comp === 'button' && active !== undefined ? active : undefined} className={cn(PILL, className)} {...props} />;
 }

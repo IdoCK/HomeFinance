@@ -1,23 +1,19 @@
 import datetime
 from typing import Optional
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 
 from modules import database as db
 from modules import analytics
 from modules import fx
 from backend.schemas import BudgetUpsert
+from backend.api.money_guard import require_money
 
 router = APIRouter(prefix="/budgets", tags=["budgets"])
 
 
 def _budgets_to_usd(budgets):
-    """Convert each budget's amount from its stored currency to USD so that
-    analytics compares like-for-like against USD-base txns. Today's date is used
-    for the rate lookup (budgets are recurring monthly caps). If the rate is
-    unavailable (to_base returns None), degrade gracefully: keep the original
-    amount as the cap (non-zero, visible) and mark rate_stale=True so the UI can
-    warn. Mirrors the resolve_rows convention in modules/fx.py. USD passes through."""
+    """Convert native monthly caps to USD; never compare an unconverted cap."""
     today = datetime.date.today().isoformat()
     out = []
     for b in budgets:
@@ -28,7 +24,7 @@ def _budgets_to_usd(budgets):
             continue
         amount_usd = fx.to_base(amount, currency, today)
         if amount_usd is None:
-            out.append({**b, "amount": amount, "rate_stale": True})
+            raise HTTPException(422, 'Budget totals are unavailable: a stored budget needs an exchange rate. Review exchange rates in Settings.')
         else:
             out.append({**b, "amount": amount_usd})
     return out
@@ -37,12 +33,13 @@ def _budgets_to_usd(budgets):
 @router.get("")
 def list_budgets(person_id: Optional[int] = None, display: str = "USD"):
     """person_id omitted -> household budgets (person_id IS NULL) vs everyone's spend."""
-    txns = fx.base_txns(db.get_transactions(person_id))
+    txns = fx.base_txns(db.get_effective_transactions(person_id))
+    txns = [t for t in txns if t['date'][:7] == datetime.date.today().strftime('%Y-%m')]
+    f = require_money(txns, display)
     budgets_usd = _budgets_to_usd(db.get_budgets(person_id))
     parents = db.category_parents()
 
     rows = analytics.budget_status(txns, budgets_usd, parents)
-    f = fx.display_factor(display) or 1.0
     if f == 1.0:
         return rows
     money = ("spent", "budget", "amount", "expected_to_date", "projected_eom")
@@ -53,11 +50,12 @@ def list_budgets(person_id: Optional[int] = None, display: str = "USD"):
 def budget_summary(person_id: Optional[int] = None, display: str = "USD"):
     """Household roll-up hero: total budgeted, total spent on budgeted categories,
     and unbudgeted spend this month. Base-computed, scaled to display."""
-    txns = fx.base_txns(db.get_transactions(person_id))
+    txns = fx.base_txns(db.get_effective_transactions(person_id))
+    txns = [t for t in txns if t['date'][:7] == datetime.date.today().strftime('%Y-%m')]
+    f = require_money(txns, display)
     budgets_usd = _budgets_to_usd(db.get_budgets(person_id))
     parents = db.category_parents()
     s = analytics.budget_summary(txns, budgets_usd, parents)
-    f = fx.display_factor(display) or 1.0
     return {k: round(v * f, 2) for k, v in s.items()}
 
 

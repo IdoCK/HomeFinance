@@ -1,3 +1,5 @@
+import { Count } from "@/components/period-motion";
+import { useChartMotion, matchCategory } from './chart-motion';
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { formatMoney } from "@/components/money";
 import { categoryColor } from "./_svg";
@@ -11,15 +13,20 @@ export type DonutSlice = { name: string; value: number; color?: string };
  *  with each slice's share, bold-total legend with non-color shape cues. */
 export function DonutChart({
   slices,
+  showLegend = true,
+  onSelect,
   height = 200,
   ariaLabel = "Breakdown",
   valueFormat = formatMoney,
 }: {
   slices: DonutSlice[];
+  showLegend?: boolean;
+  onSelect?: (name: string) => void;
   height?: number;
   ariaLabel?: string;
   valueFormat?: (n: number) => string;
 }) {
+  const chartMotion = useChartMotion();
   const data = slices.filter((s) => s.value > 0).map((s, i) => ({ ...s, color: s.color ?? categoryColor(i) }));
   if (data.length === 0) {
     return <div style={{ fontSize: 12, color: "var(--fl-muted)" }}>No data in range.</div>;
@@ -28,19 +35,22 @@ export function DonutChart({
 
   return (
     <div>
-      <div style={{ position: "relative" }}>
+      <div className="period-pie" style={{ position: "relative" }}>
         <ResponsiveContainer width="100%" height={height}>
           <PieChart accessibilityLayer aria-label={ariaLabel}>
             <Pie
               data={data}
               dataKey="value"
               nameKey="name"
+              startAngle={90} endAngle={-270}
               innerRadius="62%"
               outerRadius="92%"
               paddingAngle={1.5}
               stroke="var(--fl-card)"
               strokeWidth={2}
-              isAnimationActive={false}
+              onClick={onSelect ? (sector) => onSelect(String(sector.name)) : undefined}
+              style={{ cursor: onSelect ? "pointer" : undefined }}
+              {...chartMotion} animationMatchBy={matchCategory}
             >
               {data.map((s) => <Cell key={s.name} fill={s.color} />)}
             </Pie>
@@ -50,16 +60,16 @@ export function DonutChart({
         {/* Center total — absolutely centered over the donut hole. */}
         <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>
           <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--fl-muted)" }}>Total</span>
-          <span style={{ fontSize: 20, fontWeight: 800, fontVariantNumeric: "tabular-nums", color: "var(--fl-ink)" }}>{valueFormat(total)}</span>
+          <span style={{ fontSize: 20, fontWeight: 800, fontVariantNumeric: "tabular-nums", color: "var(--fl-ink)" }}><Count value={total} format={valueFormat} /></span>
         </div>
       </div>
-      <div style={{ marginTop: 10 }}>
+      {showLegend && <div style={{ marginTop: 10 }}>
         <Legend
           justify="center"
           items={data.map((s, i) => ({ label: s.name, color: s.color, total: s.value, shape: shapeAt(i) }))}
           format={valueFormat}
         />
-      </div>
+      </div>}
     </div>
   );
 }

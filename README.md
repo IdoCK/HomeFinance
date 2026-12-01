@@ -1,17 +1,28 @@
 # HomeFinance
 
-**[Download for Windows](https://github.com/IdoCK/HomeFinance/releases/latest/download/HomeFinance.exe)**
-
-This is the initial public release of HomeFinance following private development. The public snapshot contains the application, tests, example CSVs, build configuration, and user guide; internal planning notes and session history are outside its scope.
+**[Open the browser demo](https://codespaces.new/IdoCK/HomeFinance)** · **[Download for Windows](https://github.com/IdoCK/HomeFinance/releases/latest/download/HomeFinance.exe)**
 
 HomeFinance is a local household finance dashboard for turning bank, card, and shopping exports into a shared view of spending, budgets, savings goals, and net worth.
 
 HomeFinance keeps the ledger in SQLite and provides individual and joint views. Its import workflow separates parsing, review, and saving so users can check categories, currencies, and transaction signs before entries affect the dashboard.
 
+## Try the demo
+
+[Open in GitHub Codespaces](https://codespaces.new/IdoCK/HomeFinance) and create a Codespace. Sign in to GitHub first. When setup finishes, HomeFinance opens through the private forwarded port named **HomeFinance demo**. If it doesn't open automatically, select it in the **Ports** tab.
+
+Dom and Abby's demo ledger has 19 full months of fictional income and spending plus the current month, along with recurring bills, budgets, goals, planned expenses, and account-balance history.
+
+To try the demo from a local source checkout, complete setup below and run `python run_app.py --demo`. From a Windows release, run `.\HomeFinance.exe --demo` in PowerShell from the folder containing the executable. Demo changes are saved in `demo-data/`. Your regular ledger uses `data/`.
+
+## Household dashboard
+
+The monthly Home view shows recorded income and spending, category breakdowns, and comparisons with earlier months. Plan and Financial Security use household budgets, savings goals, reserves, and account balances. Use Sources to stage multiple statements for review and set up optional bank and investment connections. See [connection setup and coverage](docs/CONNECTIONS.md).
+
 ## What it does
 
 - Imports CSV/TSV and Excel exports, with a Markdown registry of known statement layouts and optional local model inference for unfamiliar formats.
-- Tracks transactions, category rules, vendor groups, budgets, recurring charges, and dated events.
+- Filters transactions by column and tracks category rules, vendor groups, budgets, and dated events.
+- Saves recurring-charge review decisions by merchant and household member.
 - Compares spending across periods and household members, with category and vendor drill-downs.
 - Tracks savings goals, asset and liability balances, balance history, and projections.
 - Stores original currencies alongside a USD ledger base; supports USD/ILS display conversion and exchange-rate refreshes.
@@ -32,11 +43,11 @@ FastAPI serves the built frontend from `web/dist`. During development, Vite prox
 
 ## Install or update on Windows
 
-Download `HomeFinance.exe`, put it in a folder you can write to, and double-click it. GitHub Actions builds the executable from public `main` and publishes it to [GitHub Releases](https://github.com/IdoCK/HomeFinance/releases). The download includes the Python runtime and the web interface.
+Download `HomeFinance.exe`, put it in a folder you can write to, and double-click it. The download includes the Python runtime and the web interface. GitHub Actions verifies each Windows build from public `main` before publishing it to [GitHub Releases](https://github.com/IdoCK/HomeFinance/releases).
 
 To update, close HomeFinance, back up the `data` folder, and replace `HomeFinance.exe` in the same folder. Keep your existing `data` folder beside the new executable.
 
-## Setup
+## Run locally from source
 
 You need Python with `venv`, Node.js and npm for building the frontend. Node is unnecessary for serving an already built frontend. Python dependencies are listed in `requirements.txt`; frontend dependencies have a lockfile in `web/package-lock.json`.
 
@@ -67,7 +78,7 @@ npm --prefix web run build
 python run_api.py
 ```
 
-Open [the local dashboard](http://127.0.0.1:8000). `run_api.py` starts a development server with reload enabled. Alternatively, `python run_app.py` opens the browser and selects another local port if 8000 is occupied; it installs/builds the frontend automatically when needed.
+Open [the local dashboard](http://127.0.0.1:8000). To launch the app and open the browser automatically, run `python run_app.py` instead of `python run_api.py`.
 
 For frontend development, leave the API running and start Vite in another terminal:
 
@@ -123,7 +134,7 @@ npm --prefix web run lint
 
 Tests cover engine calculations, migrations, API routes, import/currency handling, and frontend components. They use temporary databases and mocked integrations; passing them does not validate your bank's export or a live AI provider.
 
-`python build.py` builds the frontend and bundles the application with PyInstaller using `HomeFinance.spec`. It may install missing build dependencies. The Windows output is `dist/HomeFinance.exe`. Packaging is separate from the test/build commands above and should be verified on the target platform.
+`python build.py` builds the frontend and bundles the application with PyInstaller using `HomeFinance.spec`. It may install missing build dependencies. The Windows build writes `HomeFinance.exe` to a new timestamped directory under `dist/`. The Windows workflow runs the packaged app against synthetic legacy data before publishing.
 
 ## Current limitations
 

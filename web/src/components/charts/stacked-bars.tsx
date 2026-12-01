@@ -1,3 +1,4 @@
+import { Count } from "@/components/period-motion";
 import { formatMoney } from "@/components/money";
 import { Legend } from "./legend";
 
@@ -29,10 +30,10 @@ export function StackedBars({ rows }: { rows: StackRow[] }) {
                 {r.label}
               </span>
               <span style={{ fontWeight: 800, letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums" }}>
-                {formatMoney(r.value)}
+                <Count value={r.value} format={formatMoney} />
               </span>
             </div>
-            <div style={{ height: 6, borderRadius: 99, background: "#EEF0F3", overflow: "hidden", marginTop: 5, display: "flex" }}>
+            <div className="period-bar" style={{ height: 6, borderRadius: 99, background: "#EEF0F3", overflow: "hidden", marginTop: 5, display: "flex" }}>
               {hasSegments ? (
                 r.segments!.map((s, i) => (
                   <div

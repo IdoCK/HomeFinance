@@ -1,3 +1,4 @@
+import { PeriodFrame, usePeriodData } from "@/components/period-motion";
 import { AreaChart } from "./r-area-chart";
 import { LineChart } from "./r-line-chart";
 import { BarChartR } from "./r-bar-chart";
@@ -15,6 +16,11 @@ import {
  *  the matching Recharts chart. The single render path shared by Studio's live
  *  preview and the saved "My Charts" board. */
 export function ChartRenderer({ spec, sources, height = 220 }: { spec: ChartSpec; sources: ChartSources; height?: number }) {
+  const { data, clock } = usePeriodData(spec, JSON.stringify([spec.kind, spec.months, spec.metric]), spec.id);
+  return <PeriodFrame clock={clock}><ChartContents spec={data} sources={sources} height={height} /></PeriodFrame>;
+}
+
+function ChartContents({ spec, sources, height }: { spec: ChartSpec; sources: ChartSources; height: number }) {
   const resolved = resolveChart(spec, sources);
   const valueFormat = valueFormatFor(spec.metric);
   const ariaLabel = summarize(spec).replace(/ — as .*/, "");

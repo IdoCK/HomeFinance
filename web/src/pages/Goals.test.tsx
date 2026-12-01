@@ -53,7 +53,7 @@ test("editing saved calls updateGoalSaved", async () => {
   await userEvent.clear(saved);
   await userEvent.type(saved, "3000");
   await userEvent.tab();
-  expect(updateGoalSaved).toHaveBeenCalledWith(1, 3000);
+  expect(updateGoalSaved).toHaveBeenCalledWith(1, 3000, 'USD');
 });
 
 test("shows the horizon badge and saves edited notes", async () => {

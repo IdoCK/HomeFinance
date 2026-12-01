@@ -127,7 +127,7 @@ export function resolveChart(spec: ChartSpec, sources: ChartSources): ResolvedCh
       return {
         shape: "time",
         labels: s.map((p) => p.month),
-        series: [{ name: "Savings rate", values: s.map((p) => Math.round((p.savings_rate ?? 0) * 100)), color: "var(--persona-spouse)" }],
+        series: [{ name: "Savings rate", values: s.map((p) => Math.round((p.savings_rate ?? 0) * 100)), color: "var(--persona-solid)" }],
         partial: s.map((p) => !p.complete),
         empty: s.length === 0,
       };

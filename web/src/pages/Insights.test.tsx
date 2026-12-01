@@ -26,7 +26,7 @@ afterEach(() => {
 test("shows the hero and the exact payload that would be sent", async () => {
   getInsightsPreview.mockResolvedValue({ payload: '{"who":"Person A"}', available: true });
   render(<Insights />);
-  await waitFor(() => expect(screen.getByText(/what the numbers say/i)).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'AI insights' })).toBeInTheDocument());
   expect(screen.getByText(/"who":"Person A"/)).toBeInTheDocument();
 });
 

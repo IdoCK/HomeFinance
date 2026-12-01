@@ -26,7 +26,7 @@ def _old_shape_db(path):
             date TEXT, description TEXT, amount REAL, category TEXT DEFAULT 'Uncategorized');
         """
     )
-    c.executemany("INSERT INTO people(name) VALUES (?)", [("Ido",), ("Aviv",)])
+    c.executemany("INSERT INTO people(name) VALUES (?)", [("Dom",), ("Abby",)])
     # Same name, different keyword rules + different parents across people,
     # plus a name only one person has.
     c.executemany(

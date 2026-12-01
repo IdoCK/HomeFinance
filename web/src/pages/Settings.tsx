@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { pillStyle as pill } from "@/lib/ui";
 import {
   getPeople, renamePerson,
@@ -64,15 +64,15 @@ function RuleSection({ kind, items, onSave, onAdd, onRemove, onSaveParent }: {
         </div>
       ))}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", borderTop: "1px solid var(--fl-line)", paddingTop: 10 }}>
-        <input placeholder={namePh} value={name} onChange={(e) => setName(e.target.value)} style={{ ...pill, width: 160 }} />
-        <input placeholder={kwPh} value={keywords} onChange={(e) => setKeywords(e.target.value)} style={{ ...pill, flex: 1, minWidth: 160 }} />
-        <button onClick={add} style={{ ...pill, fontWeight: 700, color: "var(--persona-solid)" }}>{addLabel}</button>
+        <label className="finance-rule-field"><span>{kind === 'category' ? 'Category name' : 'Vendor group name'}</span><input placeholder={namePh} value={name} onChange={(e) => setName(e.target.value)} style={{ ...pill, width: '100%' }} /></label>
+        <label className="finance-rule-field finance-rule-keywords"><span>{kwPh}</span><input placeholder={kwPh} value={keywords} onChange={(e) => setKeywords(e.target.value)} style={{ ...pill, width: '100%' }} /></label>
+        <button onClick={add} style={{ ...pill, fontWeight: 700, color: "var(--brand-accent)", alignSelf: 'end' }}>{addLabel}</button>
       </div>
     </section>
   );
 }
 
-export default function Settings() {
+export default function Settings({ beforeSections }: { beforeSections?: ReactNode } = {}) {
   const { personId: activePersonId } = usePersona();
   const { currency, setCurrency } = useCurrency();
   const [people, setPeople] = useState<Person[]>([]);
@@ -127,15 +127,17 @@ export default function Settings() {
   };
 
   return (
-    <div style={{ display: "grid", gap: 16 }}>
+    <div className="finance-settings" style={{ display: "grid", gap: 16 }}>
       <header style={{ display: "flex", alignItems: "baseline", gap: 12 }}>
         <h1 style={{ fontWeight: 800, letterSpacing: "-0.03em", fontSize: 24, margin: 0 }}>Settings</h1>
         <span style={{ color: "var(--fl-muted)", fontSize: 13 }}>people, categories & vendor groups</span>
       </header>
 
+      {beforeSections}
+
       {untracked > 0 && (
         <Banner tone="warn" icon={<span style={{ fontWeight: 800 }}>!</span>}>
-          <strong style={{ fontWeight: 700 }}>{untracked.toLocaleString()}</strong> {untracked === 1 ? "transaction predates" : "transactions predate"} file tracking and aren't tied to a statement — they may include duplicates. Re-import those statements to track and de-duplicate them.
+          <strong style={{ fontWeight: 700 }}>{untracked.toLocaleString()}</strong> {untracked === 1 ? "transaction predates" : "transactions predate"} file tracking and aren't tied to a statement. Review these rows in Transactions before importing the same statements again; older untracked rows are not automatically merged with a new import.
         </Banner>
       )}
 
@@ -158,10 +160,7 @@ export default function Settings() {
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <span style={{ fontSize: 13, color: "var(--fl-muted)" }}>Default display currency</span>
           {CUR.map((c) => (
-            <button key={c.key} onClick={() => setCurrency(c.key)} aria-pressed={currency === c.key}
-              style={{ ...pill, fontWeight: currency === c.key ? 700 : 500,
-                       background: currency === c.key ? "var(--persona)" : "transparent",
-                       color: currency === c.key ? "#fff" : "var(--fl-ink)" }}>
+            <button className="finance-choice" key={c.key} onClick={() => setCurrency(c.key)} aria-pressed={currency === c.key}>
               {c.label}
             </button>
           ))}

@@ -1,0 +1,61 @@
+import { supportsSectionMotion } from "@/lib/section-motion";
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { NavLink } from 'react-router-dom';
+import { House, CalendarDays, List, ShieldCheck, Layers, Menu, X, Moon, Sun, ChartLine, BarChart3, Target, Repeat, Landmark, CalendarRange, SlidersHorizontal, Sparkles, Settings, BookOpen, Upload } from 'lucide-react';
+import { usePersona } from '@/lib/persona';
+import { useCurrency } from '@/lib/currency';
+import { useTheme } from '@/lib/theme';
+import { cn } from '@/lib/utils';
+
+const groups = [
+  { name: 'Review', links: [['/', 'Home', House], ['/analysis', 'Analysis', BarChart3], ['/trends', 'Trends', ChartLine], ['/transactions', 'Transactions', List]] },
+  { name: 'Plan', links: [['/plan', 'Plan', CalendarDays], ['/budgets', 'Category budgets', SlidersHorizontal], ['/recurring', 'Recurring', Repeat], ['/goals', 'Goals', Target], ['/events', 'Events', CalendarRange]] },
+  { name: 'Wealth', links: [['/networth', 'Net worth', Landmark], ['/security', 'Financial Security', ShieldCheck]] },
+  { name: 'Tools', links: [['/sources', 'Sources', Layers], ['/import', 'Import statements', Upload], ['/studio', 'Studio', ChartLine], ['/insights', 'AI insights', Sparkles], ['/settings', 'Settings', Settings], ['/guide', 'Guide', BookOpen]] },
+];
+export function CalmSidebar({ onMobileOpenChange }) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef(null);
+  const lastControl = useRef(null);
+  const close = useCallback((restoreFocus = true) => {
+    setOpen(false);
+    onMobileOpenChange(false);
+    if (restoreFocus && open) trigger.current?.focus();
+  }, [onMobileOpenChange, open]);
+  useEffect(() => {
+    const media = window.matchMedia?.('(max-width: 640px)');
+    const resized = (event) => { if (!event.matches) close(false); };
+    media?.addEventListener('change', resized);
+    return () => media?.removeEventListener('change', resized);
+  }, [close]);
+  useEffect(() => {
+    if (!open) return;
+    const escape = (event) => { if (event.key === 'Escape') { event.preventDefault(); close(); } };
+    document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
+  }, [open, close]);
+  const { persona, selectedPersona = persona, setPersona, names } = usePersona();
+  const { currency, setCurrency } = useCurrency();
+  const { theme, toggle } = useTheme();
+  return <>
+    <div className="calm-mobile-header">
+      <span><img src="/homefinancelogo.png" alt="" width="32" height="32" />HomeFinance</span>
+      <button ref={trigger} onKeyDown={(event) => { if (open && event.key === 'Tab' && event.shiftKey) { event.preventDefault(); lastControl.current?.focus(); } }} aria-label={open ? 'Close navigation' : 'Open navigation'} aria-expanded={open} aria-controls="calm-navigation" onClick={() => { const next = !open; setOpen(next); onMobileOpenChange(next && Boolean(window.matchMedia?.('(max-width: 640px)').matches)); }}>{open ? <X aria-hidden /> : <Menu aria-hidden />}</button>
+    </div>
+    <aside id="calm-navigation" className={cn('calm-sidebar', open && 'is-open')}>
+      <NavLink viewTransition={supportsSectionMotion()} className="calm-brand" to="/" onClick={() => close()} aria-label="HomeFinance home"><img src="/homefinancelogo.png" alt="HomeFinance" width="36" height="36" /><span>HomeFinance</span></NavLink>
+      <fieldset className="finance-person-selector">
+        <legend>Household view</legend>
+        <div>{[['joint', 'Household'], ['you', names.you], ['spouse', names.spouse]].map(([key, label]) => <button key={key} type="button" data-persona-choice={key} aria-pressed={selectedPersona === key} onClick={() => { if (selectedPersona !== key) setPersona(key); }}>{label}</button>)}</div>
+      </fieldset>
+      <nav aria-label="Main navigation" className="calm-main-nav">{groups.map((group) => <div className="finance-nav-group" key={group.name}>
+        <h2>{group.name}</h2>
+        {group.links.map(([to, label, Icon]) => <NavLink viewTransition={supportsSectionMotion()} key={to} to={to} end={to === '/'} onClick={() => close()} className={({ isActive }) => cn('calm-nav-link', isActive && 'active')}><Icon size={17} strokeWidth={1.7} aria-hidden /><span>{label}</span></NavLink>)}
+      </div>)}</nav>
+      <div className="calm-sidebar-bottom">
+        <label>Display currency<select aria-label="Display currency" value={currency} onChange={(e) => setCurrency(e.target.value)}><option value="USD">USD · $</option><option value="ILS">ILS · ₪</option></select></label>
+        <button ref={lastControl} onKeyDown={(event) => { if (open && event.key === 'Tab' && !event.shiftKey) { event.preventDefault(); trigger.current?.focus(); } }} className="calm-theme-toggle" onClick={toggle}>{theme === 'dark' ? <Sun size={16} aria-hidden /> : <Moon size={16} aria-hidden />}{theme === 'dark' ? 'Light appearance' : 'Dark appearance'}</button>
+      </div>
+    </aside>
+  </>;
+}

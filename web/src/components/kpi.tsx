@@ -26,6 +26,7 @@ export function Kpi({
     <div style={{ display: "grid", gap: 4 }}>
       <SectionTitle>{label}</SectionTitle>
       <span
+        className="finance-data-in"
         data-testid={testId}
         style={big ? { fontSize: 32, fontWeight: 800, letterSpacing: "-0.03em" } : { fontSize: 18, fontWeight: 700 }}
       >

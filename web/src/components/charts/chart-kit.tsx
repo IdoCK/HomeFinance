@@ -1,5 +1,5 @@
 // Shared Recharts plumbing for the chart platform. The hand-rolled SVG charts are
-// being migrated onto Recharts (alongside the existing SVG chart components); this kit holds the house
+// being migrated onto Recharts; this kit holds the house
 // conventions every migrated chart must honour, in ONE place:
 //   - the "ledger slip" frosted tooltip (the signature interactive readout)
 //   - the partial-month split (solid settled prefix + dashed in-progress tail)
@@ -166,7 +166,7 @@ export function SrDataTable({
   valueFormat: (n: number) => string;
 }): ReactNode {
   return (
-    <table style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap", border: 0 }}>
+    <div className="sr-only"><table>
       <caption>{caption}</caption>
       <thead>
         <tr>
@@ -186,6 +186,6 @@ export function SrDataTable({
           </tr>
         ))}
       </tbody>
-    </table>
+    </table></div>
   );
 }

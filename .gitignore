@@ -24,5 +24,8 @@ dist/
 .streamlit/secrets.toml
 data/*
 !data/.gitkeep
+/demo-data/
 .venv/
 .pytest_cache/
+work/
+.impeccable/review/

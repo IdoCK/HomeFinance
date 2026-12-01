@@ -28,7 +28,7 @@ export function DotMatrix({
   return (
     <div>
       {variant === "matrix" ? (
-        <div role="img" aria-label={ariaLabel} style={{ display: "flex", flexWrap: "wrap", gap: 5, margin: "4px 0 12px", maxWidth: 200 }}>
+        <div className="period-reveal" role="img" aria-label={ariaLabel} style={{ display: "flex", flexWrap: "wrap", gap: 5, margin: "4px 0 12px", maxWidth: 200 }}>
           {segments.flatMap((s, si) =>
             Array.from({ length: counts[si] }, (_, di) => (
               <span
@@ -40,7 +40,7 @@ export function DotMatrix({
           )}
         </div>
       ) : (
-        <div role="img" aria-label={ariaLabel} style={{ display: "flex", height: 26, borderRadius: 8, overflow: "hidden", margin: "4px 0 10px" }}>
+        <div className="period-reveal" role="img" aria-label={ariaLabel} style={{ display: "flex", height: 26, borderRadius: 8, overflow: "hidden", margin: "4px 0 10px" }}>
           {segments.map((s, si) => (
             <div
               key={si}

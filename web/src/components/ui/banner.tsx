@@ -9,9 +9,6 @@ const TONE_COLOR: Record<BannerTone, string> = {
   bad: "var(--neg)",
 };
 
-/** A full-width frosted callout for page-level state (partial-month notices, the
- *  monthly verdict). A `dashed` left accent reuses the charts' "in progress"
- *  vocabulary so a partial/provisional state reads consistently across the app. */
 export function Banner({
   tone = "info",
   icon,
@@ -37,7 +34,7 @@ export function Banner({
         borderRadius: 12,
         background: "var(--fl-frame)",
         border: "1px solid var(--fl-line)",
-        borderLeft: `3px ${dashed ? "dashed" : "solid"} ${color}`,
+        borderStyle: dashed ? "dashed" : "solid",
         fontSize: 13,
         color: "var(--fl-ink)",
         ...style,

@@ -1,0 +1,78 @@
+:root {
+  --brand-fill: var(--brand-accent);
+  --brand-on-fill: var(--brand-on-accent);
+}
+
+:root[data-persona="joint"] {
+  --fl-canvas: #f8f5eb;
+  --fl-frame: #f4edda;
+  --fl-card: #fffef9;
+  --fl-line: #ddcfaa;
+  --fl-ink: #3f3523;
+  --fl-muted: #736241;
+  --brand-accent: #805b10;
+  --brand-on-accent: #ffffff;
+  --brand-fill: #e7b83f;
+  --brand-on-fill: #3b2a0b;
+  --brand-soft: #fbefc6;
+  --calm-blue-soft: #f6edcf;
+  --calm-lavender: #f5f0df;
+  --showpiece: linear-gradient(120deg, #65470f, #805b10);
+}
+:root.dark[data-persona="joint"] {
+  --fl-canvas: #211e16;
+  --fl-frame: #2d281a;
+  --fl-card: #302b20;
+  --fl-line: #6b5d3d;
+  --fl-ink: #f5eddb;
+  --fl-muted: #d2c39e;
+  --brand-accent: #f0cd73;
+  --brand-on-accent: #211e16;
+  --brand-fill: #e9c25c;
+  --brand-on-fill: #33270e;
+  --brand-soft: #4a3b18;
+  --calm-blue-soft: #3c3420;
+  --calm-lavender: #353022;
+  --showpiece: linear-gradient(120deg, #3a2f18, #584423);
+}
+
+:root[data-persona="spouse"] {
+  --fl-canvas: #f7f1ed;
+  --fl-frame: #f0e2da;
+  --fl-card: #fffdfa;
+  --fl-line: #dfc9bd;
+  --fl-ink: #46342d;
+  --fl-muted: #755c52;
+  --brand-accent: #974a37;
+  --brand-on-accent: #ffffff;
+  --brand-fill: #e2aa93;
+  --brand-on-fill: #462a20;
+  --brand-soft: #f8e3d9;
+  --calm-blue-soft: #f6e7df;
+  --calm-lavender: #f0e4de;
+  --showpiece: linear-gradient(120deg, #6d382c, #974a37);
+}
+:root.dark[data-persona="spouse"] {
+  --fl-canvas: #241d1a;
+  --fl-frame: #30241f;
+  --fl-card: #352822;
+  --fl-line: #745548;
+  --fl-ink: #f8e9e1;
+  --fl-muted: #d9bdb0;
+  --brand-accent: #efb49b;
+  --brand-on-accent: #241d1a;
+  --brand-fill: #e6ab91;
+  --brand-on-fill: #44271b;
+  --brand-soft: #51372c;
+  --calm-blue-soft: #3d2f29;
+  --calm-lavender: #42322c;
+  --showpiece: linear-gradient(120deg, #432d25, #633e30);
+}
+
+.finance-person-selector button[data-persona-choice="you"] { --choice-ink: var(--persona-you); --choice-soft: var(--persona-you-soft); }
+.finance-person-selector button[data-persona-choice="spouse"] { --choice-ink: var(--persona-spouse); --choice-soft: var(--persona-spouse-soft); }
+.finance-person-selector button[data-persona-choice="joint"] { --choice-ink: var(--persona-joint-solid); --choice-soft: var(--persona-joint-soft); }
+.finance-person-selector button[data-persona-choice] { color: var(--choice-ink); }
+.finance-person-selector button[data-persona-choice]:hover { background: var(--choice-soft); }
+.finance-person-selector button[data-persona-choice][aria-pressed="true"] { color: var(--choice-ink); background: var(--choice-soft); border-color: var(--choice-ink); }
+[data-slot="button"][data-variant="default"] { background: var(--brand-fill); color: var(--brand-on-fill); border-color: var(--brand-accent); }

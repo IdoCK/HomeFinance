@@ -12,6 +12,8 @@ The user's data (finance.db) is NOT bundled -- it's created in a data/ folder
 next to the .exe at first run (see modules/paths.data_dir).
 """
 
+import os
+from pathlib import Path
 from PyInstaller.utils.hooks import collect_submodules
 
 # uvicorn loads its event-loop/protocol backends by dynamic import, so static
@@ -21,14 +23,18 @@ hiddenimports = (
     collect_submodules("uvicorn")
     + collect_submodules("backend")
     + collect_submodules("modules")
-    + ["h11", "httptools", "websockets", "anyio", "email_validator", "openpyxl"]
+    + ["h11", "httptools", "websockets", "anyio", "email_validator", "openpyxl", "xlrd"]
 )
 
 # Read-only resources shipped inside the exe (extracted to sys._MEIPASS at run).
+web_dist = Path(os.environ.get("HOMEFINANCE_BUILD_WEB_DIR", "web/dist")).resolve()
+if not (web_dist / "index.html").is_file():
+    raise SystemExit("Build the frontend before packaging HomeFinance")
 datas = [
-    ("web/dist", "web/dist"),
+    (str(web_dist), "web/dist"),
     ("docs/USER_GUIDE.html", "docs"),
     ("csv_formats.md", "."),
+    ("scripts/pull-israeli.mjs", "scripts"),
 ]
 
 # Exclusions. The app's only heavy runtime dep is pandas (+numpy) for analytics;

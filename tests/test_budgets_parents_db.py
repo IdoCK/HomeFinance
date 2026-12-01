@@ -23,14 +23,14 @@ def fresh_db(tmp_path, monkeypatch):
 
 
 def test_set_and_get_budget_roundtrip(fresh_db):
-    pid = fresh_db["Ido"]
+    pid = fresh_db["Dom"]
     db.set_budget(pid, "Groceries", 400)
     got = {b["category"]: b["amount"] for b in db.get_budgets(pid)}
     assert got["Groceries"] == 400
 
 
 def test_set_budget_is_upsert(fresh_db):
-    pid = fresh_db["Ido"]
+    pid = fresh_db["Dom"]
     db.set_budget(pid, "Transit", 50)
     db.set_budget(pid, "Transit", 75)            # update, not duplicate
     rows = [b for b in db.get_budgets(pid) if b["category"] == "Transit"]
@@ -38,7 +38,7 @@ def test_set_budget_is_upsert(fresh_db):
 
 
 def test_household_budget_is_separate_from_person(fresh_db):
-    pid = fresh_db["Ido"]
+    pid = fresh_db["Dom"]
     db.set_budget(pid, "Food", 300)
     db.set_budget(None, "Food", 900)             # person_id NULL = household
     assert {b["amount"] for b in db.get_budgets(pid)} == {300}
@@ -61,7 +61,7 @@ def test_clearing_parent_unsets_it(fresh_db):
 
 def test_view_budget_union_sums_per_category(fresh_db):
     # Mirrors app._view_budgets Household aggregation: sum per category across people.
-    you, spouse = fresh_db["Ido"], fresh_db["Aviv"]
+    you, spouse = fresh_db["Dom"], fresh_db["Abby"]
     db.set_budget(you, "Food", 300)
     db.set_budget(spouse, "Food", 200)
     db.set_budget(spouse, "Transit", 40)
@@ -77,7 +77,7 @@ def test_joint_rollup_child_spend_under_parent_budget(fresh_db):
     # Regression: category_parents() is now global (no person_id), so the Joint
     # scope (person_id omitted) must get rollup data just like per-person views.
     # Previously category_parents(person_id=None) returned {} which meant zero rollup.
-    you, spouse = fresh_db["Ido"], fresh_db["Aviv"]
+    you, spouse = fresh_db["Dom"], fresh_db["Abby"]
 
     # Both people spend in child categories under a "Food" parent.
     today = datetime.date.today().isoformat()

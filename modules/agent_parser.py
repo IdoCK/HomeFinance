@@ -370,6 +370,7 @@ def _apply_spec(raw_df, spec, source, categorize_fn, category_rules,
 
         desc = desc_cell
         rows.append({
+            "source_row": i + 1,
             "date": date,
             "description": desc,
             "amount": amt,

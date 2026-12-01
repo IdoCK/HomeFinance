@@ -1,3 +1,4 @@
+import { useChartMotion } from './chart-motion';
 import {
   CartesianGrid,
   Line,
@@ -50,6 +51,7 @@ export function LineChart({
   partial?: boolean[];
   refLines?: { value: number; label?: string; color?: string }[];
 }) {
+  const chartMotion = useChartMotion();
   if (series.length === 0 || labels.length === 0) {
     return <div style={{ fontSize: 12, color: "var(--fl-muted)" }}>No spending in range.</div>;
   }
@@ -121,7 +123,7 @@ export function LineChart({
                   dot={false}
                   activeDot={{ r: 3 }}
                   connectNulls={false}
-                  isAnimationActive={false}
+                  {...chartMotion}
                 />
                 <Line
                   name={s.name}
@@ -134,7 +136,7 @@ export function LineChart({
                   dot={false}
                   activeDot={{ r: 3 }}
                   connectNulls={false}
-                  isAnimationActive={false}
+                  {...chartMotion}
                   legendType="none"
                 />
               </Fragment>

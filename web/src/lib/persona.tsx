@@ -1,10 +1,16 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { flushSync } from "react-dom";
+import { allowsMotion, createClock, PersonaClock } from "@/components/period-motion";
+import { collectPersonaReads } from "./persona-reads";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { getPeople, type Person } from "./api";
+import { PERSONA_NAMES, resolvePersonaPerson } from './persona-identity';
 
 export type PersonaKey = "you" | "spouse" | "joint";
 
 type PersonaCtx = {
   persona: PersonaKey;
+  selectedPersona?: PersonaKey;
+  switching?: boolean;
   setPersona: (p: PersonaKey) => void;
   personId?: number;
   people: Person[];
@@ -15,37 +21,92 @@ type PersonaCtx = {
 
 const Ctx = createContext<PersonaCtx | null>(null);
 
-/** The fill for a persona — a real color for single people, the blue→pink
- *  GRADIENT for Joint. Use only as a `background` (a gradient is not a valid
- *  color value for text/stroke/border). Joint NEVER resolves to blue. */
 export function personaFill(persona: PersonaKey): string {
   return persona === "spouse" ? "var(--persona-spouse)"
     : persona === "joint" ? "var(--persona-joint)"
     : "var(--persona-you)";
 }
 
-/** A guaranteed-solid companion color for a persona (text/stroke/border/SVG).
- *  Joint uses the violet mid-point stand-in (`--persona-joint-solid`), never the
- *  blue "you" ink. */
 export function personaSolid(persona: PersonaKey): string {
   return persona === "spouse" ? "var(--persona-spouse)"
     : persona === "joint" ? "var(--persona-joint-solid)"
     : "var(--persona-you)";
 }
 
-// Keep the seeded persona colors stable even when database row order differs.
-// Resolve the default names first; use row position for renamed households.
-const PRIMARY_NAME = "Ido";
-const SECONDARY_NAME = "Aviv";
-
-function resolvePerson(people: Person[], key: "you" | "spouse"): Person | undefined {
-  const name = key === "you" ? PRIMARY_NAME : SECONDARY_NAME;
-  return people.find((p) => p.name === name) ?? (key === "you" ? people[0] : people[1]);
-}
 
 export function PersonaProvider({ children }: { children: React.ReactNode }) {
   const [people, setPeople] = useState<Person[]>([]);
-  const [persona, setPersona] = useState<PersonaKey>("you");
+  const [persona, commitPersona] = useState<PersonaKey>("you");
+
+  const [selectedPersona, selectPersona] = useState<PersonaKey>("you");
+  const [switching, setSwitching] = useState(false);
+  const [clock] = useState(createClock);
+  const active = useRef<AbortController | null>(null);
+  const transition = useRef<ViewTransition | null>(null);
+  useEffect(() => () => { active.current?.abort(); transition.current?.skipTransition(); }, []);
+  const setPersona = useMemo(() => async (next: PersonaKey) => {
+    active.current?.abort();
+    transition.current?.skipTransition();
+    const controller = new AbortController();
+    active.current = controller;
+    const { signal } = controller;
+    const root = document.documentElement;
+    selectPersona(next);
+    const paint = (fraction: number) => {
+      clock.paint(fraction);
+      root.style.setProperty("--persona-fill", String(fraction));
+    };
+    const animate = (to: number, ms: number) => new Promise<void>(resolve => {
+      const from = clock.fraction;
+      const start = performance.now();
+      const frame = (now: number) => {
+        if (signal.aborted) { resolve(); return; }
+        const t = Math.min(1, Math.max(0, (now - start) / ms));
+        paint(from + (to - from) * t * t * (3 - 2 * t));
+        if (t < 1) requestAnimationFrame(frame); else resolve();
+      };
+      requestAnimationFrame(frame);
+    });
+    if (!allowsMotion()) {
+      paint(1);
+      setSwitching(false);
+      delete root.dataset.personaSwitch;
+      commitPersona(next);
+      return;
+    }
+    setSwitching(true);
+    root.dataset.personaSwitch = "out";
+    await animate(0, 145);
+    if (signal.aborted) return;
+    const { reads, end } = collectPersonaReads();
+    const swap = async () => {
+      if (signal.aborted) return;
+      root.dataset.personaSwitch = "swap";
+      flushSync(() => commitPersona(next));
+      await reads.settle(signal);
+    };
+    try {
+      // Keep the existing content geometry painted while scoped queries resolve.
+      // Only data animates. The page and sidebar do not crossfade.
+      if (document.startViewTransition) {
+        const hold = document.startViewTransition(swap);
+        transition.current = hold;
+        await hold.updateCallbackDone;
+        await hold.finished;
+      } else await swap();
+    } finally {
+      end();
+      if (!signal.aborted) {
+        root.dataset.personaSwitch = "in";
+        await animate(1, 220);
+        if (!signal.aborted) {
+          delete root.dataset.personaSwitch;
+          transition.current = null;
+          setSwitching(false);
+        }
+      }
+    }
+  }, [clock]);
 
   useEffect(() => {
     getPeople().then(setPeople).catch(() => setPeople([]));
@@ -54,14 +115,12 @@ export function PersonaProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const el = document.documentElement;
     el.dataset.persona = persona;
-    // Three-way swap. --persona is a fill (may be the Joint gradient);
-    // --persona-solid is its always-a-color companion for text/border/SVG.
     el.style.setProperty("--persona", personaFill(persona));
     el.style.setProperty("--persona-solid", personaSolid(persona));
   }, [persona]);
 
-  const youPerson = resolvePerson(people, "you");
-  const spousePerson = resolvePerson(people, "spouse");
+  const youPerson = resolvePersonaPerson(people, "you");
+  const spousePerson = resolvePersonaPerson(people, "spouse");
 
   const personId =
     persona === "you" ? youPerson?.id
@@ -70,8 +129,8 @@ export function PersonaProvider({ children }: { children: React.ReactNode }) {
 
   const names = useMemo(
     () => ({
-      you: youPerson?.name ?? PRIMARY_NAME,
-      spouse: spousePerson?.name ?? SECONDARY_NAME,
+      you: youPerson?.name ?? PERSONA_NAMES.you,
+      spouse: spousePerson?.name ?? PERSONA_NAMES.spouse,
     }),
     [youPerson?.name, spousePerson?.name],
   );
@@ -79,10 +138,10 @@ export function PersonaProvider({ children }: { children: React.ReactNode }) {
   const label = persona === "joint" ? "Joint" : persona === "you" ? names.you : names.spouse;
 
   const value = useMemo(
-    () => ({ persona, setPersona, personId, people, label, names }),
-    [persona, personId, people, label, names],
+    () => ({ persona, selectedPersona, switching, setPersona, personId, people, label, names }),
+    [persona, selectedPersona, switching, setPersona, personId, people, label, names],
   );
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={value}><PersonaClock.Provider value={clock}>{children}</PersonaClock.Provider></Ctx.Provider>;
 }
 
 export function usePersona(): PersonaCtx {

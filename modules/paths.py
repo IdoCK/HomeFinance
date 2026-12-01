@@ -12,6 +12,7 @@ anchors instead:
   data is portable and survives replacing the executable.
 """
 
+import os
 import sys
 from pathlib import Path
 
@@ -31,9 +32,6 @@ def bundle_dir() -> Path:
 
 
 def data_dir() -> Path:
-    """Writable directory for the SQLite database. Not created here -- callers
-    (init_db) mkdir it; keeping import side-effect-free matters for the tests
-    that monkeypatch DB_PATH."""
-    if is_frozen():
-        return Path(sys.executable).resolve().parent / "data"
-    return _PROJECT_ROOT / "data"
+    """Resolve the normal or demo ledger directory without creating it."""
+    root = Path(sys.executable).resolve().parent if is_frozen() else _PROJECT_ROOT
+    return root / ("demo-data" if os.environ.get("HOMEFINANCE_DEMO") == "1" else "data")

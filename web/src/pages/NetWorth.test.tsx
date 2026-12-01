@@ -195,12 +195,12 @@ test("shows household breakdown rows in Joint view", async () => {
   getNetWorth.mockResolvedValueOnce({
     summary: { assets: 5000, liabilities: 0, net: 5000 }, delta: null, accounts: [], trend: [],
     split: [
-      { person_id: 2, name: "Ido", net: 1000, assets: 1000, liabilities: 0 },
-      { person_id: 1, name: "Aviv", net: 4000, assets: 4000, liabilities: 0 },
+      { person_id: 2, name: "Dom", net: 1000, assets: 1000, liabilities: 0 },
+      { person_id: 1, name: "Abby", net: 4000, assets: 4000, liabilities: 0 },
     ],
   });
   render(<NetWorth />);
   const panel = await screen.findByLabelText("Household breakdown");
-  expect(within(panel).getByText("Ido")).toBeInTheDocument();
-  expect(within(panel).getByText("Aviv")).toBeInTheDocument();
+  expect(within(panel).getByText("Dom")).toBeInTheDocument();
+  expect(within(panel).getByText("Abby")).toBeInTheDocument();
 });
