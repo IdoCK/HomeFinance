@@ -708,6 +708,8 @@ body { font-size: 14px; line-height: 1.6; }
 .calm-nav-link { border: 1px solid transparent; }
 .calm-nav-link.active { background: var(--brand-soft); color: var(--brand-accent); border-color: color-mix(in srgb,var(--brand-accent) 55%,var(--fl-line)); }
 .calm-nav-link.active:hover { background: var(--brand-soft); }
+.calm-nav-link[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
+.calm-nav-link[aria-disabled="true"]:hover { background: transparent; color: var(--fl-muted); }
 .finance-person-selector button { min-height: 40px; border-radius: 7px; }
 .finance-person-selector button, .finance-choice-row button { font-weight: 600; }
 .finance-person-selector button[aria-pressed="true"], .dark .finance-person-selector button[aria-pressed="true"], .finance-choice-row button[aria-pressed="true"], .finance-choice[aria-pressed="true"] {

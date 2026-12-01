@@ -36,6 +36,15 @@ def verify(directory):
                 page.get_by_role('combobox', name='Display currency').select_option('ILS')
                 expect(page.get_by_text('Where the spending went')).to_be_visible()
                 nav = page.get_by_role('navigation', name='Main navigation')
+                for label in ('Home', 'Trends', 'Transactions'):
+                    expect(nav.get_by_role('link', name=label, exact=True)).to_be_enabled()
+                for label in ('Analysis', 'Plan', 'Category budgets', 'Recurring', 'Goals', 'Events',
+                              'Net worth', 'Financial Security', 'Sources', 'Import statements', 'Studio',
+                              'AI insights', 'Settings', 'Guide'):
+                    tab = nav.get_by_role('link', name=label, exact=True)
+                    expect(tab).to_be_visible()
+                    expect(tab).to_be_disabled()
+                    assert tab.get_attribute('href') is None
                 nav.get_by_role('link', name='Trends').click()
                 expect(page.get_by_text('Spending by category over time', exact=True)).to_be_visible()
                 nav.get_by_role('link', name='Transactions').click()
