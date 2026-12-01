@@ -25,7 +25,8 @@ def verify(directory):
                 base = f'http://127.0.0.1:{server.server_port}/HomeFinance/'
                 page.goto(base)
                 expect(page.get_by_text('Where the spending went')).to_be_visible()
-                month = page.get_by_label('Selected month')
+                expect(page.get_by_role('button', name='Household', exact=True)).to_have_attribute('aria-pressed', 'true')
+                month = page.get_by_label('Selected month', exact=True)
                 initial_month = month.input_value()
                 page.get_by_role('button', name='Previous month').click()
                 expect(month).not_to_have_value(initial_month)
