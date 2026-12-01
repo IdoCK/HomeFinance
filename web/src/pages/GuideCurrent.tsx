@@ -5,17 +5,17 @@ import './Guide.css';
 const SECTIONS: { id: string; title: string; content: ReactNode }[] = [
   { id: 'start', title: 'Start with the question you have', content: <>
     <p><Link to="/">Home</Link> brings one month together: income, spending, comparisons and category detail. Choose the month you want to understand, then choose a category to investigate. Empty or unavailable figures stay labeled rather than being filled with example amounts.</p>
-    <p>All your tools remain in the navigation. Use <Link to="/analysis">Analysis</Link> for deeper comparisons, <Link to="/trends">Trends</Link> for the earlier overview charts, and <Link to="/transactions">Transactions</Link> for individual records.</p>
+    <p>All your tools remain in the navigation. Use <Link to="/analysis">Analysis</Link> for deeper comparisons, <Link to="/trends">Trends</Link> for cash flow, savings rates and estimated recurring bills, and <Link to="/transactions">Transactions</Link> for individual records.</p>
   </> },
   { id: 'switches', title: 'Household, people and currency', content: <>
     <p>Use the visible Household and member buttons to change the view. Household combines recorded activity; it does not split a shared amount into assumed percentages. Accounts, goals and budgets have their own ownership, so a household plan can differ from the sum of two personal plans.</p>
     <p>USD / ILS changes the display currency. Transactions retain their original amount and currency. Missing conversion data is a reason to review rates, not to treat an unknown amount as zero. Person choices organize your local ledger; they are not separate logins.</p>
   </> },
   { id: 'overview', title: 'Read the monthly dashboard', content: <>
-    <p>Income, actual spending and income less spending are transaction totals. The spending plan is an estimate. A remaining plan amount is not an account balance or a guarantee that the money is available.</p>
+    <p>Income, actual spending and income minus spending are transaction totals. The monthly spending plan adds category budgets and recurring bills outside those budgets. A remaining plan amount is not an account balance or a guarantee that the money is available.</p>
     <p>Income uses green, outflows use red and planning uses honey accents. Signed amounts, labels and exact values carry the meaning alongside color. A red expense is an outflow, not a judgment about the purchase.</p>
-    <p>Historical plans are shown only when a real plan record exists. Imported dates describe the activity available to the app; they do not prove every account is complete. Current cash is dated separately from the transaction month.</p>
-    <p>Select a category to see its history, merchants and underlying rows. Refunds remain in actual spending; a negative category total needs a signed view rather than an inaccurate donut. Use the comparison data table when you want exact values.</p>
+    <p>Historical plans are shown only when a real plan record exists. Imported dates describe the activity available to the app; they do not prove every account is complete. Financial Security shows your dated account balances.</p>
+    <p>Select a category to see its monthly history and merchants ranked by spending. Refunds remain in actual spending; a negative category total needs a signed view rather than an inaccurate donut. Hover over a chart to see exact values.</p>
   </> },
   { id: 'transactions', title: 'Review and correct transactions', content: <>
     <p>The ledger supports search and category, inclusion, source-file and original-currency filters. Edit category and inclusion in the row. Sort, resize and reorder columns; saved widths/order stay in this browser. Household view includes the recorded person.</p>
@@ -33,7 +33,7 @@ const SECTIONS: { id: string; title: string; content: ReactNode }[] = [
   </> },
   { id: 'recurring', title: 'Recurring charges and upcoming bills', content: <>
     <p><Link to="/recurring">Recurring</Link> detects merchant patterns and shows cadence, typical costs, estimated next dates and monthly/annual commitments. Price changes, new charges and possible cancellations are observations to review.</p>
-    <p>These are estimates from transactions, not confirmed scheduled payments. The app cannot pay a bill or cancel a subscription. One-time purchases remain in actual spending even when they are excluded from recurring estimates.</p>
+    <p>These are estimates from transactions, not confirmed scheduled payments. The app cannot pay a bill or cancel a subscription. Mark a merchant Not recurring to correct a false match or Ended when a bill stops. Restore it under Reviewed merchants. Your past purchases stay in spending.</p>
   </> },
   { id: 'goals', title: 'Goals and planned purchases', content: <>
     <p><Link to="/goals">Goals</Link> retains savings targets, dates, short/long horizons, notes, saved-amount edits, household progress and estimated contribution needs/completion. Longer-term calculations use assumptions; they are not guaranteed returns.</p>

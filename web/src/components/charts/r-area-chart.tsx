@@ -1,3 +1,4 @@
+import { useChartMotion } from './chart-motion';
 import {
   Area,
   CartesianGrid,
@@ -52,6 +53,7 @@ export function AreaChart({
   xLabels?: string[];
   milestones?: number[];
 }) {
+  const chartMotion = useChartMotion();
   const uid = useId().replace(/:/g, "");
   const fillId = `fill-${uid}`;
   const hatchId = `hatch-${uid}`;
@@ -128,11 +130,11 @@ export function AreaChart({
             />
           ))}
 
-        {area && <Area dataKey="__v" type={curve} stroke="none" fill={`url(#${fillId})`} isAnimationActive={false} />}
-        {area && <Area dataKey="__v" type={curve} stroke="none" fill={`url(#${hatchId})`} isAnimationActive={false} />}
+        {area && <Area dataKey="__v" type={curve} stroke="none" fill={`url(#${fillId})`} {...chartMotion} />}
+        {area && <Area dataKey="__v" type={curve} stroke="none" fill={`url(#${hatchId})`} {...chartMotion} />}
 
-        <Line name={seriesName} dataKey="__s" type={curve} stroke={accent} strokeWidth={2} dot={false} activeDot={{ r: 3 }} connectNulls={false} isAnimationActive={false} />
-        <Line name={seriesName} dataKey="__d" type={curve} stroke={accent} strokeWidth={2} strokeDasharray="5 4" strokeOpacity={0.85} dot={false} activeDot={{ r: 3 }} connectNulls={false} isAnimationActive={false} />
+        <Line name={seriesName} dataKey="__s" type={curve} stroke={accent} strokeWidth={2} dot={false} activeDot={{ r: 3 }} connectNulls={false} {...chartMotion} />
+        <Line name={seriesName} dataKey="__d" type={curve} stroke={accent} strokeWidth={2} strokeDasharray="5 4" strokeOpacity={0.85} dot={false} activeDot={{ r: 3 }} connectNulls={false} {...chartMotion} />
 
         {interactive && (
           <Tooltip cursor={{ stroke: "var(--fl-line)", strokeWidth: 1 }} content={<LedgerTooltip valueFormat={valueFormat} />} />

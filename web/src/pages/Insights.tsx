@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { PersonaName } from "@/components/period-motion";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { getInsightsPreview, generateInsights, type InsightsPreview } from "@/lib/api";
@@ -23,11 +24,15 @@ export default function Insights() {
 
   // Reload the privacy preview whenever the persona changes — the payload differs
   // per person (and Joint sends the whole household).
-  const loadPreview = useCallback(() => {
+  const scope = useRef(personId);
+  scope.current = personId;
+  useEffect(() => {
+    let alive = true;
     setResult(null);
-    getInsightsPreview(personId).then(setPreview).catch(() => setPreview(null));
+    setLoading(false);
+    getInsightsPreview(personId).then(value => alive && setPreview(value)).catch(() => alive && setPreview(null));
+    return () => { alive = false; };
   }, [personId]);
-  useEffect(() => { loadPreview(); }, [loadPreview]);
 
   const available = preview?.available ?? false;
 
@@ -35,9 +40,9 @@ export default function Insights() {
     setLoading(true);
     try {
       const { text } = await generateInsights(personId);
-      setResult(text);
+      if (scope.current === personId) setResult(text);
     } finally {
-      setLoading(false);
+      if (scope.current === personId) setLoading(false);
     }
   };
 
@@ -45,7 +50,7 @@ export default function Insights() {
     <div style={{ display: "grid", gap: 16, maxWidth: 860 }}>
       <section style={hero}>
         <div style={{ fontSize: 12, textTransform: "uppercase", letterSpacing: "0.1em", opacity: 0.85 }}>
-          AI Insights · {label}
+          AI Insights · <PersonaName>{label}</PersonaName>
         </div>
         <h1 style={{ fontWeight: 800, letterSpacing: "-0.03em", fontSize: 34, margin: "8px 0 6px" }}>
           AI insights

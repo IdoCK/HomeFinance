@@ -1,3 +1,4 @@
+import { trackPersonaRead } from "./persona-reads";
 import type { Currency } from "@/lib/currency";
 import { notifyFinancialChange } from './financial-events';
 
@@ -12,9 +13,10 @@ function qs(params: Record<string, string | number | undefined>): string {
 }
 
 export async function apiGet<T>(path: string, params: Record<string, string | number | undefined> = {}): Promise<T> {
-  const res = await fetch(`${BASE}${path}${qs(params)}`);
-  if (!res.ok) throw new Error(`GET ${path} -> ${res.status}`);
-  return res.json() as Promise<T>;
+  return trackPersonaRead(fetch(`${BASE}${path}${qs(params)}`).then(res => {
+    if (!res.ok) throw new Error(`GET ${path} -> ${res.status}`);
+    return res.json() as Promise<T>;
+  }));
 }
 
 export async function apiSend<T>(method: "POST" | "PATCH" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T> {
@@ -207,7 +209,12 @@ export type RecurringAnomaly = {
 
 export type Committed = { fixed: number; variable: number; total: number };
 
+export type ReviewStatus = 'not_recurring' | 'ended' | 'active';
+export const saveRecurringReview = (vendor: string, status: ReviewStatus, personId?: number) =>
+  apiSend('PUT', '/recurring/review', { vendor, status, person_id: personId });
+
 export type RecurringData = {
+  reviews?: { vendor: string; status: Exclude<ReviewStatus, 'active'>; person_id: number; person: string }[];
   charges: RecurringCharge[];
   committed: Committed;
   anomalies: RecurringAnomaly[];

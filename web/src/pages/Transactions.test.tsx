@@ -60,10 +60,11 @@ test('filters and table sorting, ordering and resizing have keyboard controls', 
   sort.focus();
   await userEvent.keyboard('{Enter}');
   expect(sort.closest('th')).toHaveAttribute('aria-sort', 'ascending');
-  await userEvent.click(screen.getByText('Column controls'));
-  const move = screen.getByRole('button', { name: 'Move Description left' });
-  move.focus();
-  await userEvent.keyboard('{Enter}');
+  expect(screen.queryByText('Column controls')).toBeNull();
+  const header = screen.getByRole('columnheader', { name: /Description/ });
+  expect(header).toHaveAttribute('draggable', 'true');
+  header.focus();
+  await userEvent.keyboard('{Alt>}{ArrowLeft}{/Alt}');
   expect(screen.getAllByRole('columnheader')[0]).toHaveTextContent('Description');
   const resize = screen.getByRole('separator', { name: 'Resize Date column' });
   const previous = Number(resize.getAttribute('aria-valuenow'));
@@ -264,4 +265,43 @@ test('persisted transfer exclusions invalidate Home even when the follow-up read
   fireEvent.click(screen.getByRole('button', { name: 'Exclude both' }));
   await waitFor(() => expect(changed).toHaveBeenCalled());
   expect(await screen.findByRole('alert')).toHaveTextContent('Transfer exclusions saved');
+});
+
+test("description width tracks filtered text and clamps an old wide column preference", async () => {
+  const key = "homefinance.txn.column_sizing";
+  const saved = localStorage.getItem(key);
+  const description = "Long statement reference ".repeat(12);
+  localStorage.setItem(key, JSON.stringify({ description: 560 }));
+  getTransactions.mockResolvedValue([...ROWS, { ...ROWS[0], id: 77, description }]);
+  try {
+    render(<Transactions />, { wrapper: MemoryRouter });
+    const cell = await screen.findByTitle(description.trimEnd());
+    expect(cell).toHaveStyle({ whiteSpace: "normal", overflowWrap: "anywhere" });
+    const width = () => Number(screen.getByRole("separator", { name: "Resize Description column" }).getAttribute("aria-valuenow"));
+    expect(width()).toBe(300);
+    await userEvent.type(screen.getByRole("searchbox"), "netflix");
+    expect(width()).toBeLessThan(150);
+  } finally {
+    if (saved == null) localStorage.removeItem(key);
+    else localStorage.setItem(key, saved);
+  }
+});
+
+test("searches displayed amounts and classifications and combines column filters", async () => {
+  render(<Transactions />, { wrapper: MemoryRouter });
+  await screen.findByText("Trader Joes");
+  const global = screen.getByRole("searchbox");
+  await userEvent.type(global, "Automatic");
+  expect(screen.getByText("Trader Joes")).toBeVisible();
+  await userEvent.clear(global);
+  await userEvent.type(global, "$5,000");
+  expect(screen.getByText("Paycheck")).toBeVisible();
+  expect(screen.queryByText("Netflix")).toBeNull();
+  await userEvent.clear(global);
+  await userEvent.type(screen.getByLabelText("Search Date column"), "2026-05");
+  await userEvent.type(screen.getByLabelText("Search Original column"), "ILS");
+  await userEvent.type(screen.getByLabelText("Search Raw column"), "yes");
+  expect(screen.getByText("Trader Joes")).toBeVisible();
+  expect(screen.queryByText("Netflix")).toBeNull();
+  expect(screen.queryByText("Paycheck")).toBeNull();
 });

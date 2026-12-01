@@ -21,8 +21,8 @@ def test_preview_joint_is_household(client):
     labels = [s["who"] for s in summaries]
     assert "Person A" in labels and "Person B" in labels
     assert any("Household" in lbl for lbl in labels)
-    # Anonymized: no real seeded names ("Ido"/"Aviv") leak into the payload.
-    assert "Ido" not in labels and "Aviv" not in labels
+    # Anonymized: no real seeded names ("Dom"/"Abby") leak into the payload.
+    assert "Dom" not in labels and "Abby" not in labels
 
 
 def test_generate_returns_text(client, people, monkeypatch):
@@ -61,8 +61,8 @@ def test_generate_personalizes_labels_with_real_names(client, people, monkeypatc
 
 
 def test_apply_names_swaps_labels():
-    names = {"Person A": "Ido", "Person B": "Aviv"}
-    assert ai_insights.apply_names("Person A paid Person B.", names) == "Ido paid Aviv."
+    names = {"Person A": "Dom", "Person B": "Abby"}
+    assert ai_insights.apply_names("Person A paid Person B.", names) == "Dom paid Abby."
     assert ai_insights.apply_names("", names) == ""
     assert ai_insights.apply_names("untouched", {}) == "untouched"
 

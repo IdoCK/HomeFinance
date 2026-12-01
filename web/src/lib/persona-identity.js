@@ -1,4 +1,4 @@
-export const PERSONA_NAMES = { you: 'Ido', spouse: 'Aviv' };
+export const PERSONA_NAMES = { you: 'Dom', spouse: 'Abby' };
 
 export function resolvePersonaPerson(people = [], key) {
   return people.find(person => person.name === PERSONA_NAMES[key])

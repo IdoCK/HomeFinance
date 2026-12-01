@@ -3,6 +3,7 @@ from typing import Optional
 
 from fastapi import APIRouter, HTTPException
 
+from modules import recurring as recurring_review
 from modules import database as db
 from modules import analytics
 from modules import fx
@@ -167,7 +168,8 @@ def growth(person_id: Optional[int] = None, display: str = "USD"):
         avg_spend = float(base["spend"].mean())
     annual_expenses = avg_spend * 12
 
-    committed = analytics.committed_monthly(analytics.recurring_charges(txns))["total"]
+    charges, _ = recurring_review.detect(txns, person_id)
+    committed = analytics.committed_monthly(charges)["total"]
     missing_rates = any(t.get("rate_stale") and t.get("included", 1) for t in txns)
     if missing_rates:
         avg_spend = annual_expenses = committed = None

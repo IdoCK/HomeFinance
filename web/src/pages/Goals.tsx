@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { PersonaName } from "@/components/period-motion";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { pillStyle as pill } from "@/lib/ui";
 import { getGoals, addGoal, updateGoalSaved, updateGoalNotes, deleteGoal, type Goal } from "@/lib/api";
 import { usePersona } from "@/lib/persona";
@@ -93,10 +94,20 @@ export default function Goals() {
   const [horizon, setHorizon] = useState("short");
   const [notes, setNotes] = useState("");
 
-  const load = useCallback(
-    () => getGoals({ personId, display: currency }).then(setGoals).catch(() => setGoals([])),
-    [personId, currency],
-  );
+  const scope = `${personId ?? "household"}:${currency}`;
+  const currentScope = useRef(scope);
+  currentScope.current = scope;
+  const version = useRef(0);
+  const load = useCallback(async () => {
+    if (currentScope.current !== scope) return;
+    const request = ++version.current;
+    try {
+      const data = await getGoals({ personId, display: currency });
+      if (version.current === request && currentScope.current === scope) setGoals(data);
+    } catch {
+      if (version.current === request && currentScope.current === scope) setGoals([]);
+    }
+  }, [personId, currency, scope]);
   useEffect(() => { load(); }, [load]);
 
   const commitSaved = (g: Goal, value: string) => {
@@ -122,7 +133,7 @@ export default function Goals() {
   return (
     <div style={{ display: "grid", gap: 16 }}>
       <header style={{ display: "flex", alignItems: "baseline", gap: 12 }}>
-        <h1 style={{ fontWeight: 800, letterSpacing: "-0.03em", fontSize: 24, margin: 0 }}>Goals · {label}</h1>
+        <h1 style={{ fontWeight: 800, letterSpacing: "-0.03em", fontSize: 24, margin: 0 }}>Goals · <PersonaName>{label}</PersonaName></h1>
         <span style={{ color: "var(--fl-muted)", fontSize: 13 }}>savings targets</span>
       </header>
 

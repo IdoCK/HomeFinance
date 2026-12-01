@@ -1,6 +1,9 @@
-from typing import Optional
+from typing import Literal, Optional
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+
+from modules import recurring as review
 
 from modules import database as db
 from modules import analytics
@@ -10,24 +13,28 @@ from backend.api.money_guard import require_money
 router = APIRouter(prefix="/recurring", tags=["recurring"])
 
 
-def _vendor_rules(person_id: Optional[int]):
-    """db.get_vendors dicts -> the (name, [keywords]) tuples vendor_of expects.
-    None for Joint (vendor rules are per-person)."""
-    if person_id is None:
-        return None
-    return [
-        (v["name"], [k.strip() for k in (v["keywords"] or "").split(",") if k.strip()])
-        for v in db.get_vendors(person_id)
-    ]
+class Review(BaseModel):
+    vendor: str = Field(min_length=1)
+    status: Literal['not_recurring', 'ended', 'active']
+    person_id: Optional[int] = None
+
+
+@router.put('/review')
+def review_charge(body: Review):
+    if not body.vendor.strip():
+        raise HTTPException(422, 'Choose a merchant')
+    try:
+        review.save_review(body.vendor.strip(), body.status, body.person_id)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+    return {'saved': True}
 
 
 @router.get("")
 def list_recurring(person_id: Optional[int] = None, display: str = "USD"):
     txns = fx.base_txns(db.get_effective_transactions(person_id))
     f = require_money(txns, display)
-    recurring = analytics.recurring_charges(
-        txns, _vendor_rules(person_id)
-    )
+    recurring, _ = review.detect(txns, person_id)
     committed = analytics.committed_monthly(recurring)
     anomalies = analytics.recurring_anomalies(recurring)
     bills_due = analytics.bills_due_this_month(recurring)
@@ -40,6 +47,7 @@ def list_recurring(person_id: Optional[int] = None, display: str = "USD"):
         bills_due = {"count": bills_due["count"], "amount": round(bills_due["amount"] * f, 2)}
     return {
         "charges": charges,
+        "reviews": review.reviews(person_id),
         "committed": committed,
         "anomalies": anomalies,
         "bills_due": bills_due,

@@ -16,7 +16,10 @@ vi.mock("@/lib/api", () => ({
   getCategoryTrend: (...a: unknown[]) => getCategoryTrend(...a),
 }));
 
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import Overview from "./Overview";
+
+function showTrends() { return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Overview /></QueryClientProvider>, { wrapper: MemoryRouter }); }
 
 beforeEach(() => {
   // Default: empty category trend (the all-months category chart shows its
@@ -38,7 +41,7 @@ afterEach(() => vi.clearAllMocks());
 
 test("renders headline numbers and category breakdown", async () => {
   getOverview.mockResolvedValue(base);
-  render(<Overview />, { wrapper: MemoryRouter });
+  showTrends();
   await waitFor(() => expect(screen.getByTestId("net")).toHaveTextContent("$2,600.00"));
   expect(screen.getByTestId("income")).toHaveTextContent("$5,000.00");
   expect(screen.getByTestId("spend")).toHaveTextContent("$2,400.00");
@@ -47,8 +50,8 @@ test("renders headline numbers and category breakdown", async () => {
   // Safe-to-spend hero leads the page with the present-month answer.
   expect(screen.getByTestId("safe-to-spend")).toHaveTextContent("$4,685.00");
   // The "This month" spend bar splits committed vs discretionary.
-  expect(screen.getByText("Committed")).toBeInTheDocument();
-  expect(screen.getByText("Discretionary")).toBeInTheDocument();
+  expect(screen.getByText("Recurring spending")).toBeInTheDocument();
+  expect(screen.getByText("Other spending")).toBeInTheDocument();
 });
 
 test("partial month: shows an in-progress banner and guards the MoM delta", async () => {
@@ -60,7 +63,7 @@ test("partial month: shows an in-progress banner and guards the MoM delta", asyn
       { month: "2026-05", income: 5000, spend: 2400, net: 2600, savings_rate: 0.52, complete: false },
     ],
   });
-  render(<Overview />, { wrapper: MemoryRouter });
+  showTrends();
   // A partial-month notice appears (text differs for current vs past partial month).
   await waitFor(() => expect(screen.getByText(/in progress|partial month/i)).toBeInTheDocument());
   // The trend arrow must NOT render when a month in the comparison is incomplete…
@@ -78,26 +81,26 @@ test("complete month: shows a trend arrow, no partial banner", async () => {
       { month: "2026-05", income: 5000, spend: 2400, net: 2600, savings_rate: 0.52, complete: true },
     ],
   });
-  render(<Overview />, { wrapper: MemoryRouter });
+  showTrends();
   await waitFor(() => expect(screen.getByText(/▲|▼/)).toBeInTheDocument());
   expect(screen.queryByText(/in progress/i)).toBeNull();
 });
 
 test("promotes a prominent monthly verdict", async () => {
   getOverview.mockResolvedValue(base); // net positive, complete
-  render(<Overview />, { wrapper: MemoryRouter });
+  showTrends();
   await waitFor(() => expect(screen.getByText(/in the black/i)).toBeInTheDocument());
 });
 
 test("negative net shows a warning verdict", async () => {
   getOverview.mockResolvedValue({ ...base, net: -200 });
-  render(<Overview />, { wrapper: MemoryRouter });
+  showTrends();
   await waitFor(() => expect(screen.getByText(/outpacing income/i)).toBeInTheDocument());
 });
 
 test("shows an uncategorized badge linking to a filtered Transactions view", async () => {
   getOverview.mockResolvedValue({ ...base, uncategorized: { count: 4, amount: 130 } });
-  render(<Overview />, { wrapper: MemoryRouter });
+  showTrends();
   await waitFor(() => expect(screen.getByText(/uncategorized/i)).toBeInTheDocument());
   const link = screen.getByRole("link", { name: /uncategorized/i });
   expect(link).toHaveAttribute("href", "/transactions?category=Uncategorized");
@@ -105,7 +108,7 @@ test("shows an uncategorized badge linking to a filtered Transactions view", asy
 
 test("summarizes bills still due this month when any are pending", async () => {
   getOverview.mockResolvedValue({ ...base, bills_due: { count: 3, amount: 250 } });
-  render(<Overview />, { wrapper: MemoryRouter });
+  showTrends();
   await waitFor(() => expect(screen.getByText(/still due this month/i)).toBeInTheDocument());
   expect(screen.getByText(/3 bills/i)).toBeInTheDocument();
 });
@@ -119,7 +122,7 @@ test("savings-rate card shows the FIRE benchmark line and a verdict", async () =
       { month: "2026-05", income: 5000, spend: 2400, net: 2600, savings_rate: 0.52, complete: true },
     ],
   });
-  render(<Overview />, { wrapper: MemoryRouter });
+  showTrends();
   // The verdict and the chart's accessible benchmark description both render
   // outside Recharts' (jsdom-empty) plot area.
   await waitFor(() => expect(screen.getByText(/FIRE pace/i)).toBeInTheDocument());
@@ -131,7 +134,7 @@ test("AI insights card leads with an insight, not a duplicate net", async () => 
     ...base,
     alerts: [{ category: "Eating out", current: 600, baseline: 100, delta: 500, pct: 150, direction: "up", new: false }],
   });
-  render(<Overview />, { wrapper: MemoryRouter });
+  showTrends();
   const ai = await screen.findByLabelText("AI insights");
   // The card leads with the insight (the month's biggest spending shift)…
   expect(within(ai).getAllByText(/eating out/i).length).toBeGreaterThanOrEqual(1);
@@ -142,7 +145,7 @@ test("AI insights card leads with an insight, not a duplicate net", async () => 
 
 test("single-persona view shows a ranked category bar with amounts", async () => {
   getOverview.mockResolvedValue(base); // single persona: no split
-  render(<Overview />, { wrapper: MemoryRouter });
+  showTrends();
   await waitFor(() => expect(screen.getByText("Top categories")).toBeInTheDocument());
   const card = screen.getByText("Top categories").closest("section") as HTMLElement;
   // Ranked bar (StackedBars) shows each category with its amount.
@@ -154,15 +157,15 @@ test("Joint view keeps the who-spent-what dot matrix", async () => {
   getOverview.mockResolvedValue({
     ...base,
     split: [
-      { person_id: 1, name: "Ido", spend: 1500 },
-      { person_id: 2, name: "Aviv", spend: 900 },
+      { person_id: 1, name: "Dom", spend: 1500 },
+      { person_id: 2, name: "Abby", spend: 900 },
     ],
   });
-  render(<Overview />, { wrapper: MemoryRouter });
+  showTrends();
   await waitFor(() => expect(screen.getByText("Who spent what")).toBeInTheDocument());
   const card = screen.getByText("Who spent what").closest("section") as HTMLElement;
-  expect(within(card).getByText("Ido")).toBeInTheDocument();
-  expect(within(card).getByText("Aviv")).toBeInTheDocument();
+  expect(within(card).getByText("Dom")).toBeInTheDocument();
+  expect(within(card).getByText("Abby")).toBeInTheDocument();
 });
 
 test("cash-flow and category charts link out to Analysis for deeper trends", async () => {
@@ -173,7 +176,7 @@ test("cash-flow and category charts link out to Analysis for deeper trends", asy
       { month: "2026-05", income: 5000, spend: 2400, net: 2600, savings_rate: 0.52, complete: true },
     ],
   });
-  render(<Overview />, { wrapper: MemoryRouter });
+  showTrends();
   await waitFor(() => expect(screen.getByTestId("net")).toBeInTheDocument());
   // Both the cash-flow trend and the category-over-time chart carry the link.
   const links = await screen.findAllByRole("link", { name: /compare months & categories in analysis/i });
@@ -186,7 +189,7 @@ test("renders spending alert chips", async () => {
     ...base,
     alerts: [{ category: "Eating out", current: 600, baseline: 100, delta: 500, pct: 150, direction: "up", new: false }],
   });
-  render(<Overview />, { wrapper: MemoryRouter });
+  showTrends();
   await waitFor(() => expect(screen.getByLabelText("Spending alerts")).toBeInTheDocument());
   const alerts = within(screen.getByLabelText("Spending alerts"));
   expect(alerts.getByText("Eating out")).toBeInTheDocument();

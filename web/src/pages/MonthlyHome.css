@@ -22,3 +22,18 @@
 .mh-button,.monthly-home a.mh-button{color:var(--brand-on-fill)}
 .mh-button:not(.mh-secondary){background:var(--brand-fill);border-color:var(--brand-accent)}
 .mh-secondary,.monthly-home a.mh-button.mh-secondary{color:var(--fl-ink)}
+
+.mh-change-bars { list-style: none; padding: 0; margin: 0; }
+.mh-change-bars li { display: grid; grid-template-columns: minmax(5rem,1fr) minmax(4rem,2fr) auto; gap: 1rem; align-items: center; border-bottom: 1px solid var(--fl-line); padding: .65rem 0; font-size: .85rem; }
+.mh-change-bars li > span:first-child { overflow-wrap: anywhere; }
+.mh-change-bars strong { min-width: 6rem; text-align: right; font-variant-numeric: tabular-nums; }
+.mh-change-track { height: 1.25rem; position: relative; background: linear-gradient(to right, transparent calc(50% - 1px), var(--fl-line) 50%, transparent calc(50% + 1px)); }
+.mh-change-track i { height: .65rem; top: .3rem; position: absolute; border-radius: 2px; }
+
+.mh-title-picker, .mh-title-input { display: inline-flex; align-items: center; gap: .55rem; }
+.mh-title-picker { max-width: 100%; }
+.mh-title-picker .mh-icon-button { flex: none; width: 2rem; height: 2rem; }
+.mh-title-input { position: relative; border-radius: 4px; color: var(--fl-ink); }
+.mh-title-input > svg { color: var(--fl-muted); flex: none; }
+.mh-title-input input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.mh-title-input:focus-within { outline: 2px solid var(--brand-accent); outline-offset: 3px; }

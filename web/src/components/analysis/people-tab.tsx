@@ -1,3 +1,4 @@
+import { Count, PeriodFrame, usePeriodResult } from "@/components/period-motion";
 import { useEffect, useState } from "react";
 import { getOverlap, type AnalysisFilters, type OverlapResult } from "@/lib/api";
 import { Kpi } from "@/components/kpi";
@@ -12,19 +13,18 @@ import { FinancialUnavailable } from "@/components/financial-unavailable";
  *  Wraps the engine's user_overlap; gated to the Joint view by the parent. */
 export function PeopleTab({ filters }: { filters: AnalysisFilters }) {
   const { currency } = useCurrency();
-  const [data, setData] = useState<OverlapResult | null>(null);
+  const { data, clock, receive } = usePeriodResult<OverlapResult>(JSON.stringify(filters), JSON.stringify(currency));
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     let alive = true;
-    setData(null);
     setError(false);
     getOverlap({ filters, display: currency })
-      .then((d) => alive && setData(d))
+      .then((d) => alive && receive(d))
       .catch(() => alive && setError(true));
     return () => { alive = false; };
-  }, [filters, currency, retry]);
+  }, [filters, currency, retry, receive]);
 
   if (error) return <FinancialUnavailable retry={() => setRetry(value => value + 1)} />;
 
@@ -45,16 +45,16 @@ export function PeopleTab({ filters }: { filters: AnalysisFilters }) {
   }
 
   return (
-    <div style={{ display: "grid", gap: 14 }}>
+    <PeriodFrame clock={clock}><div style={{ display: "grid", gap: 14 }}>
       <section className="frosted-card" style={{ padding: 16, display: "flex", gap: 28, flexWrap: "wrap" }}>
-        <Kpi label={`${data.a.name} spent`}>{formatMoney(data.a.spend)}</Kpi>
-        <Kpi label={`${data.b.name} spent`}>{formatMoney(data.b.spend)}</Kpi>
-        <Kpi label="Shared categories">{data.shared}</Kpi>
+        <Kpi label={`${data.a.name} spent`}><Count value={data.a.spend} format={formatMoney} /></Kpi>
+        <Kpi label={`${data.b.name} spent`}><Count value={data.b.spend} format={formatMoney} /></Kpi>
+        <Kpi label="Shared categories"><Count value={data.shared} /></Kpi>
       </section>
 
       <section className="frosted-card" style={{ padding: 16 }}>
         <DivergingBarChart rows={data.rows} labelA={data.a.name} labelB={data.b.name} format={formatMoney} />
       </section>
-    </div>
+    </div></PeriodFrame>
   );
 }

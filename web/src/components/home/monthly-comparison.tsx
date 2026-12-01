@@ -1,8 +1,10 @@
+import { useChartMotion, matchMonth } from '../charts/chart-motion';
 import { Bar, CartesianGrid, Cell, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { LedgerTooltip, monthLabel, zeroBaselineDomain } from '@/components/charts/chart-kit';
 import type { HomePeriod } from '@/lib/home-api';
 
 export function MonthlyComparison({ series, currency, money, selectedMonth, onSelect }: { series: HomePeriod[]; currency: string; money: (value: number) => string; selectedMonth: string; onSelect: (month: string) => void }) {
+  const chartMotion = useChartMotion();
   const numbers = series.flatMap(p => [p.income, p.spend, p.plan]).filter((v): v is number => v != null);
   const domain = zeroBaselineDomain(numbers);
   if (!numbers.length) return <p className="mh-note">Recorded monthly values will appear here after you import activity.</p>;
@@ -14,9 +16,9 @@ export function MonthlyComparison({ series, currency, money, selectedMonth, onSe
         <YAxis domain={domain[0] === domain[1] ? [0, 1] : domain} width={72} tickFormatter={v => new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(v)} tickLine={false} axisLine={false} tick={{ fill: 'var(--fl-muted)', fontSize: 11 }} />
         <ReferenceLine y={0} stroke="var(--fl-muted)" />
         <Tooltip content={<LedgerTooltip valueFormat={money} />} />
-        <Bar name="Recorded income" dataKey="income" fill="var(--pos)" radius={[3, 3, 0, 0]} isAnimationActive={false}>{series.map(point => <Cell key={point.month} stroke={point.month === selectedMonth ? 'var(--fl-ink)' : undefined} strokeWidth={point.month === selectedMonth ? 2 : 0} />)}</Bar>
-        <Bar name="Actual spending" dataKey="spend" fill="var(--neg)" radius={[3, 3, 0, 0]} isAnimationActive={false}>{series.map(point => <Cell key={point.month} stroke={point.month === selectedMonth ? 'var(--fl-ink)' : undefined} strokeWidth={point.month === selectedMonth ? 2 : 0} />)}</Bar>
-        <Line name="Monthly plan" dataKey="plan" stroke="var(--mh-plan)" strokeWidth={3} strokeDasharray="5 4" connectNulls={false} dot={{ r: 5 }} isAnimationActive={false} />
+        <Bar name="Recorded income" dataKey="income" fill="var(--pos)" radius={[3, 3, 0, 0]} {...chartMotion} animationMatchBy={matchMonth}>{series.map(point => <Cell className={(point.income ?? 0) < 0 ? "reverse" : undefined} key={point.month} stroke={point.month === selectedMonth ? 'var(--fl-ink)' : undefined} strokeWidth={point.month === selectedMonth ? 2 : 0} />)}</Bar>
+        <Bar name="Actual spending" dataKey="spend" fill="var(--neg)" radius={[3, 3, 0, 0]} {...chartMotion} animationMatchBy={matchMonth}>{series.map(point => <Cell className={(point.spend ?? 0) < 0 ? "reverse" : undefined} key={point.month} stroke={point.month === selectedMonth ? 'var(--fl-ink)' : undefined} strokeWidth={point.month === selectedMonth ? 2 : 0} />)}</Bar>
+        <Line name="Monthly plan" dataKey="plan" stroke="var(--mh-plan)" strokeWidth={3} strokeDasharray="5 4" connectNulls={false} dot={{ r: 5 }} {...chartMotion} animationMatchBy={matchMonth} />
       </ComposedChart>
     </ResponsiveContainer>
     <div className="mh-legend" aria-label="Chart legend"><span><i style={{ background: 'var(--pos)' }} />Recorded income</span><span><i style={{ background: 'var(--neg)' }} />Actual spending</span><span><i className="mh-plan-key" />Monthly plan · only when available</span></div>

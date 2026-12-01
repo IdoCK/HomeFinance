@@ -4,12 +4,13 @@ All actuals use the existing signed monthly engine over effective ledger rows.
 FX reads are cached/offline only; missing values never become partial totals.
 """
 import calendar
+from collections import defaultdict
 from datetime import date
 from typing import Literal, Optional
 
 from fastapi import APIRouter, HTTPException
 
-from modules import analytics, database as db, fx, planning
+from modules import analytics, database as db, fx, planning, recurring as recurring_review
 
 router = APIRouter(prefix='/home', tags=['home'])
 
@@ -27,15 +28,16 @@ def _money(value, factor):
 def _actuals(rows, factor, empty_null=True):
     if (not rows and empty_null) or any(t['amount'] is None for t in rows):
         return dict(income=None, spend=None, net=None)
-    summary = analytics.monthly_savings(rows)
-    return {key: _money(0 if summary.empty else summary[col].sum(), factor)
-            for key, col in [('income', 'income'), ('spend', 'spend'), ('net', 'savings')]}
+    # Rows already carry the ledger sign and the effective inclusion overlay.
+    income, spend = analytics.signed_totals(rows)
+    return dict(income=_money(income, factor), spend=_money(spend, factor),
+                net=_money(income - spend, factor))
 
 
 def _spend_row(row):
     # Preserve original signs and the same refund semantics as the engine.
     value = row.get('native_amount')
-    return value is not None and (value < 0 or (value > 0 and row['source'] in ('credit_card', 'amazon')))
+    return value is not None and analytics.is_spending(value, row['source'])
 
 
 def _category_values(rows, factor):
@@ -46,31 +48,31 @@ def _category_values(rows, factor):
     return {name: _actuals(items, factor, False)['spend'] for name, items in groups.items()}
 
 
-def _current_plan(person_id, display, factor, today):
-    """Use the existing current planning projection; never duplicate its money math.
-
-    build_plan uses cached get_rate/_usd lookups only. Its category caps, parent
-    coverage, uncovered recurring estimates and separate purchase reservations
-    remain authoritative and are not reconstructed for historical months.
-    """
+def _current_plan(raw, person_id, display, factor, today):
     if factor is None:
         return None, None, 'rate_missing'
-    try:
-        snapshot = planning.build_plan(person_id, display, as_of=today)
-    except ValueError:
+    # Plan uses its dated rate, which may differ from the dashboard display rate.
+    on = today.isoformat()
+    plan_factor = 1.0 if display == 'USD' else fx.get_rate(on, 'USD', display)
+    if plan_factor is None or plan_factor <= 0:
         return None, None, 'rate_missing'
-    coverage = snapshot['coverage']
-    if coverage.get('missing_budget_rates') or coverage.get('missing_rates'):
+    rows, missing = planning.plan_rows(raw)
+    if missing:
         return None, None, 'rate_missing'
-    current = snapshot['month_plan']
-    if not db.get_budgets(person_id) and not current['planned_spend']:
+    recurring, _ = recurring_review.detect(rows, person_id, on[:7])
+    planned, missing_rates, budgets = planning.monthly_budget(person_id, on, recurring, db.category_parents())
+    if missing_rates:
+        return None, None, 'rate_missing'
+    if not budgets and not planned:
         return None, None, 'missing'
-    return current['planned_spend'], current['remaining_plan'], 'current'
+    current = [r for r in rows if r['date'][:7] == on[:7] and r['date'] <= on]
+    _, spend = analytics.signed_totals(current)
+    return _money(planned, plan_factor), _money(max(0, planned - spend), plan_factor), 'current'
 
 
 @router.get('')
 def monthly_home(person_id: Optional[int] = None, month: Optional[str] = None,
-                 display: Literal['USD', 'ILS'] = 'USD'):
+                 display: Literal['USD', 'ILS'] = 'USD', compact: bool = False):
     today = date.today()
     current_month = today.strftime('%Y-%m')
     if month is not None:
@@ -86,11 +88,14 @@ def monthly_home(person_id: Optional[int] = None, month: Optional[str] = None,
     factor, _ = fx.get_display_rate(display)
     if factor is not None and factor <= 0:
         factor = None
-    rows = [{**t, 'native_currency': t.get('currency') or 'USD',
-             'source': 'credit_card' if t.get('source') == 'card' else t.get('source', 'bank')}
-            for t in fx.base_txns([{**t, 'native_amount': t['amount']} for t in raw]) if t.get('included', 1)]
-    selected = [t for t in rows if t['date'][:7] == month]
-    previous = [t for t in rows if t['date'][:7] == _shift(month, -1)]
+    start_month = _shift(month, -5)
+    window = [{**t, 'native_amount': t['amount'], 'native_currency': t.get('currency') or 'USD'}
+              for t in raw if t.get('included', 1) and start_month <= t['date'][:7] <= month]
+    by_month = defaultdict(list)
+    for row in fx.base_txns(window):
+        by_month[row['date'][:7]].append(row)
+    selected = by_month[month]
+    previous = by_month[_shift(month, -1)]
     comparison_rows = selected
     comparison_day = None
     if month == current_month:
@@ -98,7 +103,7 @@ def monthly_home(person_id: Optional[int] = None, month: Optional[str] = None,
         comparison_day = min(today.day, calendar.monthrange(prior_year, prior_month)[1])
         previous = [t for t in previous if int(t['date'][8:10]) <= comparison_day]
         comparison_rows = [t for t in selected if int(t['date'][8:10]) <= comparison_day]
-    plan, remaining_plan, plan_status = _current_plan(person_id, display, factor, today) if month == current_month else (None, None, 'historical_unavailable')
+    plan, remaining_plan, plan_status = _current_plan(raw, person_id, display, factor, today) if month == current_month else (None, None, 'historical_unavailable')
     summary = {**_actuals(selected, factor), 'plan': plan, 'remaining_plan': remaining_plan}
     # Retain the signed comparison required by Home without relabeling Plan's
     # authoritative clamped remainder or changing its existing calculation.
@@ -107,17 +112,21 @@ def monthly_home(person_id: Optional[int] = None, month: Optional[str] = None,
     category_history = {}
     for offset in range(-5, 1):
         period = _shift(month, offset)
-        period_rows = [t for t in rows if t['date'][:7] == period]
+        period_rows = by_month[period]
         category_history[period] = _category_values(period_rows, factor)
         series.append(dict(month=period, **_actuals(period_rows, factor),
                            plan=plan if period == current_month else None,
                            status='empty' if not period_rows else 'in_progress' if period == current_month else 'unverified'))
-    cats = _category_values(selected, factor)
-    comparison_cats = _category_values(comparison_rows, factor)
+    cats = category_history[month]
+    comparison_cats = cats if comparison_rows is selected else _category_values(comparison_rows, factor)
     prev_cats = _category_values(previous, factor)
     categories = []
+    selected_groups = defaultdict(list)
+    for row in selected:
+        if _spend_row(row):
+            selected_groups[row.get('category') or 'Uncategorized'].append(row)
     for name, value in cats.items():
-        cat_rows = [t for t in selected if (t.get('category') or 'Uncategorized') == name and _spend_row(t)]
+        cat_rows = selected_groups[name]
         merchants = {}
         for row in cat_rows:
             merchants.setdefault(analytics.vendor_of(row.get('description') or ''), []).append(row)
@@ -127,12 +136,12 @@ def monthly_home(person_id: Optional[int] = None, month: Optional[str] = None,
             trend=[dict(month=p['month'], spend=category_history[p['month']].get(name, 0.0)
                         if p['spend'] is not None else None) for p in series],
             merchants=[dict(name=merchant, spend=_actuals(items, factor, False)['spend']) for merchant, items in merchants.items()],
-            rows=[dict(id=t['id'], date=t['date'], description=t.get('description') or '', person=t.get('person'),
+            rows=[] if compact else [dict(id=t['id'], date=t['date'], description=t.get('description') or '', person=t.get('person'),
                        amount=_money(t['amount'], factor), native_amount=t['native_amount'], native_currency=t['native_currency'])
                   for t in sorted(cat_rows, key=lambda t: (t['date'], t['id']), reverse=True)]))
     categories.sort(key=lambda c: (c['spend'] is None, -(c['spend'] or 0), c['name']))
     split = None
-    if person_id is None:
+    if person_id is None and not compact:
         split = [dict(person_id=p['id'], name=p['name'], **_actuals([t for t in selected if t.get('person_id') == p['id']], factor))
                  for p in db.list_people()]
     missing = sum(t['amount'] is None for t in selected)

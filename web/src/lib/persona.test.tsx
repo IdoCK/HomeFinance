@@ -39,15 +39,15 @@ test("maps personas to person_id and recolors via --persona", async () => {
 // Reversed database ordering must preserve persona identity and color.
 test("resolves persona by name regardless of DB id order", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
-    ok: true, json: async () => [{ id: 1, name: "Aviv" }, { id: 2, name: "Ido" }],
+    ok: true, json: async () => [{ id: 1, name: "Abby" }, { id: 2, name: "Dom" }],
   }));
   render(<PersonaProvider><Probe /></PersonaProvider>);
 
-  // Default persona "you" must be Ido (id 2), NOT people[0] (Aviv, id 1).
-  await waitFor(() => expect(screen.getByTestId("label")).toHaveTextContent("Ido"));
+  // Default persona "you" must be Dom (id 2), NOT people[0] (Abby, id 1).
+  await waitFor(() => expect(screen.getByTestId("label")).toHaveTextContent("Dom"));
   expect(screen.getByTestId("pid")).toHaveTextContent("2");
 
   await userEvent.click(screen.getByText("spouse"));
-  expect(screen.getByTestId("label")).toHaveTextContent("Aviv");
+  expect(screen.getByTestId("label")).toHaveTextContent("Abby");
   expect(screen.getByTestId("pid")).toHaveTextContent("1");
 });

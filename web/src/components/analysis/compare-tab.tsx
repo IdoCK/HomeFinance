@@ -1,3 +1,4 @@
+import { Count, PeriodFrame, usePeriodResult } from "@/components/period-motion";
 import { useEffect, useState } from "react";
 import {
   getCompare,
@@ -19,24 +20,23 @@ export function CompareTab({ personId, filters }: { personId?: number; filters: 
   const { currency } = useCurrency();
   const [preset, setPreset] = useState<ComparePreset>("weekdays_weekends");
   const [metric, setMetric] = useState<CompareMetric>("spend");
-  const [data, setData] = useState<CompareResult | null>(null);
+  const { data, clock, receive } = usePeriodResult<CompareResult>(JSON.stringify([filters,preset,metric]), JSON.stringify([personId,currency]));
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     let alive = true;
-    setData(null);
     setError(false);
     getCompare({ personId, preset, metric, filters, display: currency })
-      .then((d) => alive && setData(d))
+      .then((d) => alive && receive(d))
       .catch(() => alive && setError(true));
     return () => { alive = false; };
-  }, [personId, filters, preset, metric, currency, retry]);
+  }, [personId, filters, preset, metric, currency, retry, receive]);
 
-  const bucketValue = (b: { total: number; per_day: number }) => (metric === "per_day" ? b.per_day : b.total);
+  const bucketValue = (b: { total: number; per_day: number }) => (data?.metric === "per_day" ? b.per_day : b.total);
 
   return (
-    <div style={{ display: "grid", gap: 14 }}>
+    <PeriodFrame clock={clock}><div style={{ display: "grid", gap: 14 }}>
       <section className="frosted-card" style={{ padding: 14, display: "flex", flexWrap: "wrap", gap: 14, alignItems: "center" }}>
         <div role="group" aria-label="Comparison" style={{ display: "inline-flex", flexWrap: "wrap", maxWidth: "100%", gap: 6 }}>
           <Pill active={preset === "weekdays_weekends"} onClick={() => setPreset("weekdays_weekends")}>Weekdays vs weekends</Pill>
@@ -56,10 +56,10 @@ export function CompareTab({ personId, filters }: { personId?: number; filters: 
             <div style={{ display: "flex", gap: 28, flexWrap: "wrap" }}>
               {data.buckets.map((b) => (
                 <Kpi key={b.label} label={b.label === "—" ? "No data" : b.label}>
-                  {formatMoney(bucketValue(b))}
-                  {metric === "per_day" && (
+                  <Count value={bucketValue(b)} format={formatMoney} />
+                  {data.metric === "per_day" && (
                     <span style={{ fontSize: 11.5, fontWeight: 600, color: "var(--fl-muted)", marginLeft: 6 }}>
-                      /day · {b.n_days}d
+                      /day · <Count value={b.n_days} />d
                     </span>
                   )}
                 </Kpi>
@@ -78,6 +78,6 @@ export function CompareTab({ personId, filters }: { personId?: number; filters: 
           </>
         )}
       </section>
-    </div>
+    </div></PeriodFrame>
   );
 }

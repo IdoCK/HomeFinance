@@ -1,3 +1,4 @@
+import { Count } from "@/components/period-motion";
 import { formatMoney } from "@/components/money";
 import { barPct } from "./_svg";
 import { Legend } from "./legend";
@@ -49,17 +50,17 @@ export function DivergingBarChart({
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <b style={{ width: 72, textAlign: "right", fontSize: 11.5, fontWeight: 800, color: colorA, fontVariantNumeric: "tabular-nums" }}>
-                {r.a ? format(r.a) : ""}
+                {r.a ? <Count value={r.a} format={format} /> : ""}
               </b>
               <div style={{ flex: 1, display: "flex", justifyContent: "flex-end", height: 9, background: "var(--fl-frame)", borderRadius: "99px 3px 3px 99px", overflow: "hidden" }}>
-                <span style={{ width: `${barPct(r.a, max)}%`, background: colorA, borderRadius: "99px 3px 3px 99px", transition: "width 240ms ease" }} />
+                <span className="period-bar reverse" style={{ width: `${barPct(r.a, max)}%`, background: colorA, borderRadius: "99px 3px 3px 99px", transition: "width 240ms ease" }} />
               </div>
               <span style={{ width: 1, alignSelf: "stretch", background: "var(--fl-line)" }} />
               <div style={{ flex: 1, display: "flex", justifyContent: "flex-start", height: 9, background: "var(--fl-frame)", borderRadius: "3px 99px 99px 3px", overflow: "hidden" }}>
-                <span style={{ width: `${barPct(r.b, max)}%`, background: colorB, borderRadius: "3px 99px 99px 3px", transition: "width 240ms ease" }} />
+                <span className="period-bar" style={{ width: `${barPct(r.b, max)}%`, background: colorB, borderRadius: "3px 99px 99px 3px", transition: "width 240ms ease" }} />
               </div>
               <b style={{ width: 72, textAlign: "left", fontSize: 11.5, fontWeight: 800, color: colorB, fontVariantNumeric: "tabular-nums" }}>
-                {r.b ? format(r.b) : ""}
+                {r.b ? <Count value={r.b} format={format} /> : ""}
               </b>
             </div>
           </div>

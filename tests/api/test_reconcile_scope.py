@@ -185,35 +185,35 @@ def test_joint_reconcile_pools_all_persons(client, people):
     """When no person_id is given (joint view), all persons' statements appear."""
     from modules import database as db
 
-    ido = people[0]["id"]
-    aviv = people[1]["id"]
+    dom = people[0]["id"]
+    abby = people[1]["id"]
 
-    fh_ido = "stmt-ido-001"
-    db.add_transactions(ido, [
-        {"date": "2026-05-01", "description": "Ido A",
+    fh_dom = "stmt-dom-001"
+    db.add_transactions(dom, [
+        {"date": "2026-05-01", "description": "Dom A",
          "amount": 200.0, "category": "x", "source": "bank",
          "balance": 1200.0, "currency": "USD"},
-        {"date": "2026-05-02", "description": "Ido B",
+        {"date": "2026-05-02", "description": "Dom B",
          "amount": -100.0, "category": "x", "source": "bank",
          "balance": 1100.0, "currency": "USD"},
-    ], file_hash=fh_ido)
-    db.record_import(ido, fh_ido, "ido.csv", 2, "2026-06-01T00:00:00")
+    ], file_hash=fh_dom)
+    db.record_import(dom, fh_dom, "dom.csv", 2, "2026-06-01T00:00:00")
 
-    fh_aviv = "stmt-aviv-001"
-    db.add_transactions(aviv, [
-        {"date": "2026-05-01", "description": "Aviv A",
+    fh_abby = "stmt-abby-001"
+    db.add_transactions(abby, [
+        {"date": "2026-05-01", "description": "Abby A",
          "amount": 500.0, "category": "x", "source": "bank",
          "balance": 5500.0, "currency": "ILS"},
-        {"date": "2026-05-03", "description": "Aviv B",
+        {"date": "2026-05-03", "description": "Abby B",
          "amount": -300.0, "category": "x", "source": "bank",
          "balance": 5200.0, "currency": "ILS"},
-    ], file_hash=fh_aviv)
-    db.record_import(aviv, fh_aviv, "aviv.csv", 2, "2026-06-01T00:00:00")
+    ], file_hash=fh_abby)
+    db.record_import(abby, fh_abby, "abby.csv", 2, "2026-06-01T00:00:00")
 
     r = client.get("/api/networth/reconcile").json()
     assert "statements" in r
     assert len(r["statements"]) == 2
 
     names = {s["filename"] for s in r["statements"]}
-    assert "ido.csv" in names
-    assert "aviv.csv" in names
+    assert "dom.csv" in names
+    assert "abby.csv" in names

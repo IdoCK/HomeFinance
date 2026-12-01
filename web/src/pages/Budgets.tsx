@@ -1,3 +1,4 @@
+import { PersonaName, holdingPersonaLayout } from "@/components/period-motion";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { pillStyle as pill } from "@/lib/ui";
 import { getBudgets, getBudgetSummary, setBudget, deleteBudget, type Budget, type BudgetSummary } from "@/lib/api";
@@ -70,10 +71,10 @@ export default function Budgets() {
   const { currency } = useCurrency();
   const scope = `${personId ?? 'household'}:${currency}`;
   const [result, setResult] = useState<{ scope: string; budgets: Budget[]; summary: BudgetSummary | null; error: boolean } | null>(null);
-  const budgets = result?.scope === scope ? result.budgets : [];
-  const summary = result?.scope === scope ? result.summary : null;
+  const budgets = result && (result.scope === scope || holdingPersonaLayout()) ? result.budgets : [];
+  const summary = result && (result.scope === scope || holdingPersonaLayout()) ? result.summary : null;
   const error = result?.scope === scope && result.error;
-  const loading = result?.scope !== scope;
+  const loading = !result || (result.scope !== scope && !holdingPersonaLayout());
   const request = useRef(0);
   const [adding, setAdding] = useState(false);
   const [newCat, setNewCat] = useState("");
@@ -112,7 +113,7 @@ export default function Budgets() {
   return (
     <div style={{ display: "grid", gap: 16 }}>
       <header style={{ display: "flex", alignItems: "baseline", gap: 12 }}>
-        <h1 style={{ fontWeight: 800, letterSpacing: "-0.03em", fontSize: 24, margin: 0 }}>Budgets · {label}</h1>
+        <h1 style={{ fontWeight: 800, letterSpacing: "-0.03em", fontSize: 24, margin: 0 }}>Budgets · <PersonaName>{label}</PersonaName></h1>
         <span style={{ color: "var(--fl-muted)", fontSize: 13 }}>this month, paced to today</span>
       </header>
 

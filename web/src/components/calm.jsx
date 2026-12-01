@@ -1,3 +1,4 @@
+import { Count } from "@/components/period-motion";
 import { Link } from 'react-router-dom';
 import { useCurrency } from '@/lib/currency';
 import { cn } from '@/lib/utils';
@@ -9,7 +10,7 @@ export function Surface({ title, children, className, aside, ...props }) {
 }
 export function MoneyValue({ value, currency, className }) {
   const selected = useCurrency();
-  return <span className={cn('calm-money', value == null && 'calm-value-unavailable', className)}>{value == null ? 'Not available yet' : new Intl.NumberFormat('en-US', { style: 'currency', currency: currency || selected.currency, maximumFractionDigits: 0 }).format(value)}</span>;
+  return <span className={cn('calm-money', value == null && 'calm-value-unavailable', className)}>{value == null ? 'Not available yet' : <Count value={value} format={new Intl.NumberFormat('en-US', { style: 'currency', currency: currency || selected.currency, maximumFractionDigits: 0 }).format} />}</span>;
 }
 export function QueryState({ query, children }) {
   if (query.isPending) return <div className="calm-surface" role="status">Loading your household check-in…</div>;

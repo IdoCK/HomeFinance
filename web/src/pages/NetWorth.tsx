@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { PersonaName, Count } from "@/components/period-motion";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { pillStyle as pill } from "@/lib/ui";
 import { getNetWorth, getNetWorthProjection, getNetWorthGrowth, addAccount, updateAccountBalance, deleteAccount, getReconciliation, getAccountHistory, getAccountImports, recordAccountSnapshot, populateFromStatements, type Account, type AccountSnapshot, type StatementImport, type NetWorthData, type NetWorthProjection, type NetWorthGrowth, type ReconciliationResult, type StatementReconciliation } from "@/lib/api";
 import { usePersona } from "@/lib/persona";
@@ -100,7 +101,7 @@ function ProjectionCard({ p }: { p: NetWorthProjection }) {
           ~<Money value={finalComp} /> in {years} years
         </span>
         <span style={{ marginLeft: "auto", fontSize: 12, color: "var(--fl-muted)" }}>
-          {formatMoney(p.monthly_savings)}/mo · {ratePct}% assumed return
+          <Count value={p.monthly_savings} format={formatMoney} />/mo · {ratePct}% assumed return
         </span>
       </div>
       <LineChart
@@ -267,20 +268,36 @@ export default function NetWorth() {
   const [kind, setKind] = useState("checking");
   const [balance, setBalance] = useState("");
 
-  const load = useCallback(
-    () => getNetWorth({ personId, display: currency }).then(setData).catch(() => setData(null)),
-    [personId, currency],
-  );
+  const scope = `${personId ?? "household"}:${currency}`;
+  const currentScope = useRef(scope);
+  currentScope.current = scope;
+  const version = useRef(0);
+  const load = useCallback(async () => {
+    if (currentScope.current !== scope) return;
+    const request = ++version.current;
+    try {
+      const data = await getNetWorth({ personId, display: currency });
+      if (version.current === request && currentScope.current === scope) setData(data);
+    } catch {
+      if (version.current === request && currentScope.current === scope) setData(null);
+    }
+  }, [personId, currency, scope]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
-    getReconciliation(personId).then(setRecon).catch(() => setRecon(null));
+    let alive = true;
+    getReconciliation(personId).then(value => alive && setRecon(value)).catch(() => alive && setRecon(null));
+    return () => { alive = false; };
   }, [personId]);
   useEffect(() => {
+    let alive = true;
     getNetWorthProjection({ personId, display: currency, annualReturn: getAssumedReturn() })
-      .then(setProj).catch(() => setProj(null));
+      .then(value => alive && setProj(value)).catch(() => alive && setProj(null));
+    return () => { alive = false; };
   }, [personId, currency]);
   useEffect(() => {
-    getNetWorthGrowth({ personId, display: currency }).then(setGrowth).catch(() => setGrowth(null));
+    let alive = true;
+    getNetWorthGrowth({ personId, display: currency }).then(value => alive && setGrowth(value)).catch(() => alive && setGrowth(null));
+    return () => { alive = false; };
   }, [personId, currency]);
 
   const commitBalance = (a: Account, value: string) => {
@@ -308,7 +325,7 @@ export default function NetWorth() {
   return (
     <div style={{ display: "grid", gap: 16 }}>
       <header style={{ display: "flex", alignItems: "baseline", gap: 12 }}>
-        <h1 style={{ fontWeight: 800, letterSpacing: "-0.03em", fontSize: 24, margin: 0 }}>Net Worth · {label}</h1>
+        <h1 style={{ fontWeight: 800, letterSpacing: "-0.03em", fontSize: 24, margin: 0 }}>Net Worth · <PersonaName>{label}</PersonaName></h1>
         <span style={{ color: "var(--fl-muted)", fontSize: 13 }}>assets minus liabilities</span>
       </header>
 
@@ -317,11 +334,11 @@ export default function NetWorth() {
           <div>
             {delta != null && (
               <div style={{ fontSize: 13, fontWeight: 700, color: deltaColor }}>
-                {delta > 0 ? "▲" : delta < 0 ? "▼" : ""} {formatMoney(Math.abs(delta))} since last snapshot
+                {delta > 0 ? "▲" : delta < 0 ? "▼" : ""} <Count value={Math.abs(delta)} format={formatMoney} /> since last snapshot
               </div>
             )}
             <div data-testid="networth-total" style={{ fontSize: 44, fontWeight: 800, letterSpacing: "-0.03em" }}>
-              {formatMoney(summary.net)}
+              <Count value={summary.net} format={formatMoney} />
             </div>
           </div>
           <div style={{ marginLeft: "auto", textAlign: "right", color: "var(--fl-muted)", fontSize: 13, fontVariantNumeric: "tabular-nums" }}>

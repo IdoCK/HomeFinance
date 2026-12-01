@@ -26,12 +26,12 @@ function RowReview({ row, file, update }) {
   const error = (field) => errors[field] && <p className="calm-field-error" id={`${id}-${field}`}>{label}: {errors[field]}</p>;
   return <tr>
     <td><input type="checkbox" aria-label={`Import ${label}`} checked={row.selected !== false} onChange={(e) => update({ selected: e.target.checked })} /></td>
-    <td className="calm-provenance">{file.filename}<small>{row.provenance?.sheet ? `${row.provenance.sheet} · ` : ''}Row {row.provenance?.row_number ?? row.row_id}</small>{row.duplicate_candidate && <span className="calm-status">Possible overlap</span>}{row.state === 'pending' && <span className="calm-status">Pending · not counted</span>}</td>
+    <td className="calm-provenance">{file.filename}<small>{row.provenance?.sheet ? `${row.provenance.sheet} · ` : ''}Row {row.provenance?.row_number ?? row.row_id}</small>{row.duplicate_candidate && <small>Possible overlap</small>}{row.state === 'pending' && <small>Pending · not counted</small>}</td>
     <td><input type="date" aria-label={`Date for ${label}`} {...attributes('date')} value={row.date || ''} onChange={(e) => update({ date: e.target.value })} />{error('date')}</td>
-    <td><input aria-label={`Description for ${label}`} {...attributes('description')} value={row.description || ''} onChange={(e) => update({ description: e.target.value })} />{error('description')}</td>
+    <td><label className="review-wrapped"><span aria-hidden="true">{row.description || " "}</span><textarea rows={1} aria-label={`Description for ${label}`} {...attributes('description')} value={row.description || ''} onChange={(e) => update({ description: e.target.value })} /></label>{error('description')}</td>
     <td><input type="number" step="0.01" aria-label={`Amount for ${label}`} {...attributes('amount')} value={row.amount ?? ''} onChange={(e) => update({ amount: e.target.value === '' ? '' : Number(e.target.value) })} />{error('amount')}</td>
     <td><select aria-label={`Currency for ${label}`} {...attributes('currency')} value={row.currency || ''} onChange={(e) => update({ currency: e.target.value, currency_source: 'manual' })}><option value="">Choose</option>{currencies.map((currency) => <option key={currency}>{currency}</option>)}</select>{error('currency')}</td>
-    <td><input list="batch-categories" aria-label={`Category for ${label}`} value={row.category || ''} onChange={(e) => update({ category: e.target.value })} /></td>
+    <td><label className="review-category"><span aria-hidden="true">{row.category || "Choose category"}</span><input list="batch-categories" aria-label={`Category for ${label}`} value={row.category || ''} onChange={(e) => update({ category: e.target.value })} /></label></td>
     <td><input type="checkbox" aria-label={`Include ${label} in spending`} checked={Boolean(row.included)} disabled={row.state === 'pending'} title={row.state === 'pending' ? 'Pending activity is excluded until posted.' : undefined} onChange={(e) => update({ included: e.target.checked })} /></td>
   </tr>;
 }

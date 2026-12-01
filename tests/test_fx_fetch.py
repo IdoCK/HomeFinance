@@ -5,7 +5,7 @@ def test_url_carries_only_date_and_currencies():
     url = fx.frankfurter_url("2026-03-13", "USD", "ILS")
     assert url == "https://api.frankfurter.dev/v1/2026-03-13?base=USD&symbols=ILS"
     # Privacy invariant: nothing but the date + currency codes is present.
-    for forbidden in ("amount", "3684", "ILLUMINA", "person", "Ido", "Aviv"):
+    for forbidden in ("amount", "3684", "ILLUMINA", "person", "Dom", "Abby"):
         assert forbidden not in url
 
 

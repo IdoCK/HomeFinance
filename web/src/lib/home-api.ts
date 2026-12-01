@@ -26,5 +26,5 @@ export type MonthlyHomeData = {
 };
 
 export function getMonthlyHome({ personId, month, display }: { personId?: number; month?: string; display: Currency }) {
-  return apiGet<MonthlyHomeData>('/home', { person_id: personId, month, display });
+  return apiGet<MonthlyHomeData>('/home', { person_id: personId, month, display, compact: 1 });
 }

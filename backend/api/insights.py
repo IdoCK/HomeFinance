@@ -22,7 +22,7 @@ def _summaries_and_names(person_id: Optional[int]):
 
     The model only ever sees the generic labels ("Person A"/"Person B"). The map
     lets us re-personalize the model's OUTPUT locally (see ai_insights.apply_names)
-    so the user reads "Ido" while real names never leave the machine.
+    so the user reads "Dom" while real names never leave the machine.
     """
     people = db.list_people()
     if person_id is not None:

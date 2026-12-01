@@ -1,3 +1,4 @@
+import { Count } from "@/components/period-motion";
 import { useCurrency, getActiveCurrency, type Currency } from "@/lib/currency";
 
 const FMT_CACHE: Partial<Record<string, Intl.NumberFormat>> = {};
@@ -44,7 +45,7 @@ export function Money({
   const showOriginal = original && original.currency !== currency;
   return (
     <span style={{ fontVariantNumeric: "tabular-nums", color }}>
-      {fmt(currency, cents).format(value)}
+      <Count value={value} format={fmt(currency, cents).format} />
       {showOriginal && (
         <span
           title={`Originally ${formatMoney(original!.amount, original!.currency)}`}

@@ -13,7 +13,7 @@ def _seed_legacy_row(db_path):
              description TEXT, amount REAL, category TEXT, source TEXT,
              included INTEGER DEFAULT 1, balance REAL);"""
     )
-    conn.execute("INSERT INTO people(id,name) VALUES (1,'Ido')")
+    conn.execute("INSERT INTO people(id,name) VALUES (1,'Dom')")
     conn.execute(
         "INSERT INTO transactions(person_id,date,description,amount) "
         "VALUES (1,'2026-03-13','ILLUMINA PAYROLL',3684.08)")

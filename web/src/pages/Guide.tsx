@@ -122,13 +122,13 @@ export function LegacyGuide() {
             <div className="card">
               <h3>Person</h3>
               <p>
-                Switch between <span className="pill you">Ido</span>{" "}
-                <span className="pill spouse">Aviv</span>{" "}
+                Switch between <span className="pill you">Dom</span>{" "}
+                <span className="pill spouse">Abby</span>{" "}
                 <span className="pill joint">Joint</span>. Pick a person to see only
                 their money; <strong>Joint</strong> merges both for shared spending,
                 savings, goals and net worth.
               </p>
-              <p className="lead">"Ido" and "Aviv" are defaults — rename them on Settings.</p>
+              <p className="lead">"Dom" and "Abby" are defaults — rename them on Settings.</p>
             </div>
             <div className="card">
               <h3>Display currency</h3>
@@ -188,7 +188,7 @@ export function LegacyGuide() {
                 <strong>Compare</strong> — put two slices side by side (two time windows,
                 weekdays vs. weekends, or two events).
               </li>
-              <li><strong>People</strong> — see where Ido and Aviv overlap and differ.</li>
+              <li><strong>People</strong> — see where Dom and Abby overlap and differ.</li>
             </ul>
             <p className="lead">You can also filter this page by Events (below).</p>
           </div>

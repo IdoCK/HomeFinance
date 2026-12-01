@@ -9,6 +9,8 @@ export function FinancialCacheSync() {
     const refresh = () => {
       void Promise.allSettled([
         client.invalidateQueries({ queryKey: ['home'] }),
+        client.invalidateQueries({ queryKey: ['trends'] }),
+        client.invalidateQueries({ queryKey: ['category-history'] }),
         client.invalidateQueries({ queryKey: ['planning'] }),
       ]);
     };

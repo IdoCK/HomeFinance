@@ -1,29 +1,13 @@
-import { lazy } from "react";
+import type { ComponentType } from "react";
 import { createBrowserRouter } from "react-router-dom";
 import { AppLayout } from "@/components/app-layout";
 
 import { RouteError } from '@/components/route-error';
 
-// Lazy per-route chunks: Recharts (heavy) loads only with the chart pages, and
-// chart-free pages (Transactions, Settings, Import…) no longer carry it. Keeps
-// the initial bundle small and navigation chunks focused.
-const Overview = lazy(() => import("@/pages/MonthlyHome"));
-const Trends = lazy(() => import("@/pages/Overview"));
-const Plan = lazy(() => import("@/pages/Plan"));
-const Security = lazy(() => import("@/pages/Security"));
-const Sources = lazy(() => import("@/pages/Sources"));
-const Transactions = lazy(() => import("@/pages/TransactionsCalm"));
-const Analysis = lazy(() => import("@/pages/Analysis"));
-const Budgets = lazy(() => import("@/pages/Budgets"));
-const Recurring = lazy(() => import("@/pages/Recurring"));
-const Goals = lazy(() => import("@/pages/Goals"));
-const NetWorth = lazy(() => import("@/pages/NetWorth"));
-const Settings = lazy(() => import("@/pages/SettingsCalm"));
-const Insights = lazy(() => import("@/pages/Insights"));
-const Import = lazy(() => import("@/pages/ImportBatch"));
-const Events = lazy(() => import("@/pages/Events"));
-const Studio = lazy(() => import("@/pages/Studio"));
-const Guide = lazy(() => import("@/pages/Guide"));
+// Resolve the next page chunk before replacing the current outlet.
+function page(load: () => Promise<{ default: ComponentType }>) {
+  return async () => ({ Component: (await load()).default });
+}
 
 export const router = createBrowserRouter([
   {
@@ -31,23 +15,23 @@ export const router = createBrowserRouter([
     element: <AppLayout />,
     errorElement: <RouteError />,
     children: [
-      { index: true, element: <Overview /> },
-      { path: "trends", element: <Trends /> },
-      { path: "plan", element: <Plan /> },
-      { path: "security", element: <Security /> },
-      { path: "sources", element: <Sources /> },
-      { path: "transactions", element: <Transactions /> },
-      { path: "analysis", element: <Analysis /> },
-      { path: "budgets", element: <Budgets /> },
-      { path: "recurring", element: <Recurring /> },
-      { path: "goals", element: <Goals /> },
-      { path: "networth", element: <NetWorth /> },
-      { path: "events", element: <Events /> },
-      { path: "studio", element: <Studio /> },
-      { path: "import", element: <Import /> },
-      { path: "insights", element: <Insights /> },
-      { path: "settings", element: <Settings /> },
-      { path: "guide", element: <Guide /> },
+      { index: true, lazy: page(() => import("@/pages/MonthlyHome")) },
+      { path: "trends", lazy: page(() => import("@/pages/Overview")) },
+      { path: "plan", lazy: page(() => import("@/pages/Plan")) },
+      { path: "security", lazy: page(() => import("@/pages/Security")) },
+      { path: "sources", lazy: page(() => import("@/pages/Sources")) },
+      { path: "transactions", lazy: page(() => import("@/pages/TransactionsCalm")) },
+      { path: "analysis", lazy: page(() => import("@/pages/Analysis")) },
+      { path: "budgets", lazy: page(() => import("@/pages/Budgets")) },
+      { path: "recurring", lazy: page(() => import("@/pages/Recurring")) },
+      { path: "goals", lazy: page(() => import("@/pages/Goals")) },
+      { path: "networth", lazy: page(() => import("@/pages/NetWorth")) },
+      { path: "events", lazy: page(() => import("@/pages/Events")) },
+      { path: "studio", lazy: page(() => import("@/pages/Studio")) },
+      { path: "import", lazy: page(() => import("@/pages/ImportBatch")) },
+      { path: "insights", lazy: page(() => import("@/pages/Insights")) },
+      { path: "settings", lazy: page(() => import("@/pages/SettingsCalm")) },
+      { path: "guide", lazy: page(() => import("@/pages/Guide")) },
     ],
   },
 ]);

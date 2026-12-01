@@ -1,6 +1,7 @@
 """Compute the numbers the dashboard charts and the AI insights both rely on."""
 
 import json
+from math import fsum
 import statistics
 from datetime import date, timedelta
 import pandas as pd
@@ -31,6 +32,17 @@ def _df(transactions):
 # rather than count as income. A positive from any other source (bank, generic)
 # is real money in (payroll, interest, …) and counts as income.
 _SPEND_SOURCES = {"credit_card", "card", "amazon"}  # card is the explicit legacy feed alias
+
+
+def is_spending(amount, source):
+    return amount < 0 or (amount > 0 and source in _SPEND_SOURCES)
+
+
+def signed_totals(rows):
+    """Income and net spending for included, converted rows without calendar grouping."""
+    spend = -fsum(r['amount'] for r in rows if is_spending(r['amount'], r.get('source')))
+    income = fsum(r['amount'] for r in rows if r['amount'] > 0 and r.get('source') not in _SPEND_SOURCES)
+    return income, spend
 
 
 def _split(df):

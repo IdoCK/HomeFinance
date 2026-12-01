@@ -1,3 +1,4 @@
+import { Count, PeriodFrame, usePeriodResult } from "@/components/period-motion";
 import { useEffect, useRef, useState } from "react";
 import { getDrill, getVendors, groupVendor, ungroupVendor, type AnalysisFilters, type DrillResult, type Vendor } from "@/lib/api";
 import { Money, formatMoney } from "@/components/money";
@@ -11,7 +12,7 @@ import { FinancialUnavailable } from "@/components/financial-unavailable";
 export function DrillDown({ personId, filters }: { personId?: number; filters: AnalysisFilters }) {
   const { currency } = useCurrency();
   const [path, setPath] = useState<string[]>([]);
-  const [data, setData] = useState<DrillResult | null>(null);
+  const { data, clock, receive } = usePeriodResult<DrillResult>(JSON.stringify(filters), JSON.stringify([personId,currency,path]));
   const [error, setError] = useState(false);
   // Bumped after a group/ungroup edit to re-fetch the (now re-grouped) drill.
   const [reloadKey, setReloadKey] = useState(0);
@@ -29,14 +30,13 @@ export function DrillDown({ personId, filters }: { personId?: number; filters: A
 
   useEffect(() => {
     let alive = true;
-    setData(null);
     setError(false);
     const level = path.length === 0 ? "category" : path.length === 1 ? "vendor" : "rows";
     getDrill({ personId, level, cat: path[0], vendor: path[1], filters, display: currency })
-      .then((d) => alive && setData(d))
+      .then((d) => alive && receive(d))
       .catch(() => alive && setError(true));
     return () => { alive = false; };
-  }, [personId, filters, path, currency, reloadKey]);
+  }, [personId, filters, path, currency, reloadKey, receive]);
 
   // Keep the vendor rules in sync (re-fetch after a group/ungroup edit so the
   // expanded member chips reflect the change). Per-person only.
@@ -82,7 +82,7 @@ export function DrillDown({ personId, filters }: { personId?: number; filters: A
   const max = Math.max(1, ...(data?.items ?? []).map((i) => i.value));
 
   return (
-    <div style={{ display: "grid", gap: 10 }}>
+    <PeriodFrame clock={clock}><div style={{ display: "grid", gap: 10 }}>
       <nav aria-label="Drill path" style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, flexWrap: "wrap" }}>
         {crumbs.map((c, i) => {
           const last = i === crumbs.length - 1;
@@ -161,10 +161,10 @@ export function DrillDown({ personId, filters }: { personId?: number; filters: A
                         {it.name}
                         <span aria-hidden style={{ color: "var(--fl-muted)", fontSize: 11 }}>›</span>
                       </span>
-                      <b style={{ fontWeight: 800, letterSpacing: "-0.02em", flex: "none" }}>{formatMoney(it.value)}</b>
+                      <b style={{ fontWeight: 800, letterSpacing: "-0.02em", flex: "none" }}><Count value={it.value} format={formatMoney} /></b>
                     </span>
                     <span style={{ height: 6, borderRadius: 99, background: "var(--fl-frame)", overflow: "hidden" }}>
-                      <span style={{ display: "block", height: "100%", borderRadius: 99, width: `${(it.value / max) * 100}%`, background: "var(--persona-solid)", transition: "width 240ms ease" }} />
+                      <span className="period-bar" style={{ display: "block", height: "100%", borderRadius: 99, width: `${(it.value / max) * 100}%`, background: "var(--persona-solid)", transition: "width 240ms ease" }} />
                     </span>
                   </button>
                   {isGroup && (
@@ -200,7 +200,7 @@ export function DrillDown({ personId, filters }: { personId?: number; filters: A
           })}
         </div>
       )}
-    </div>
+    </div></PeriodFrame>
   );
 }
 

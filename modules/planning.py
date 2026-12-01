@@ -7,7 +7,7 @@ import calendar
 import json
 import math
 from datetime import date, datetime, timedelta, timezone
-from modules import database as db, analytics, fx
+from modules import database as db, analytics, fx, recurring as recurring_review
 
 DEFAULTS = dict(protected_cash=0.0, emergency_target=0.0, monthly_income=0.0,
     scenario_income_1=0.0, scenario_income_2=0.0, review_frequency='weekly',
@@ -213,11 +213,7 @@ def _usd(amount, currency, on):
 
 
 def _spend(rows):
-    # Keep negative category totals: a refund-only category is still a credit
-    # against actual spending. category_totals intentionally hides these for
-    # charts, so use the engine's signed monthly spend here instead.
-    summary = analytics.monthly_savings([{**r,'source':'credit_card' if r.get('source') == 'card' else r.get('source','bank')} for r in rows])
-    return 0.0 if summary.empty else float(summary['spend'].sum())
+    return analytics.signed_totals(rows)[1]
 
 
 def _weekly(rows, budgets, today, factor, parents, missing_rows=()):
@@ -246,6 +242,38 @@ def _weekly(rows, budgets, today, factor, parents, missing_rows=()):
     return result
 
 
+def plan_rows(raw):
+    """Convert included effective rows once and preserve unresolved FX coverage."""
+    rows, missing = [], []
+    for row in raw:
+        if not row.get('included', True):
+            continue
+        base = row.get('amount_base')
+        if base is None:
+            base = _usd(row['amount'], row.get('currency', 'USD'), row['date'])
+        if base is None:
+            missing.append(row)
+        else:
+            rows.append({**row, 'amount': base})
+    return rows, missing
+
+
+def monthly_budget(person_id, on, recurring, parents):
+    budgets = db.get_budgets(person_id)
+    # Do not count a child budget again when its parent is already budgeted.
+    budget_names = {b['category'] for b in budgets}
+    budgets = [b for b in budgets if parents.get(b['category']) not in budget_names]
+    cap_values = [_usd(b['amount'],b.get('currency','USD'),on) for b in budgets]
+    planned = sum(v for v in cap_values if v is not None)
+    missing_budgets = sum(v is None for v in cap_values)
+    # Reserve recurring estimates only when not already represented by a budget.
+    for r in recurring:
+        cat = r.get('category','')
+        if cat not in budget_names and parents.get(cat) not in budget_names:
+            planned += float(r.get('monthly_cost', r.get('amount',0)) or 0)
+    return planned, missing_budgets, budgets
+
+
 def build_plan(person_id=None, display='USD', as_of=None):
     today = as_of or date.today()
     on = today.isoformat()
@@ -260,20 +288,9 @@ def build_plan(person_id=None, display='USD', as_of=None):
     if person_id is not None:
         assumptions.append('Income assumptions, protected reserves and planned expenses are shared household settings; transactions, accounts and category budgets use this person view.')
     raw = db.get_effective_transactions(person_id)
-    classifications = {r['transaction_id']:r['classification'] for r in list_classifications(person_id)}
-    rows, missing_rows, missing_rates = [], [], 0
-    for t in raw:
-        if not t.get('included',True) or classifications.get(t['id']) in ('transfer','card_payment'):
-            continue
-        base = t.get('amount_base')
-        if base is None:
-            base = _usd(t['amount'],t.get('currency','USD'),t['date'])
-        if base is None:
-            missing_rates += 1
-            if t['date'][:7] == month and t['date'] <= on:
-                missing_rows.append(t)
-            continue
-        rows.append({**t,'amount':base,'source':'credit_card' if t.get('source') == 'card' else t.get('source','bank')})
+    rows, missing = plan_rows(raw)
+    missing_rates = len(missing)
+    missing_rows = [r for r in missing if r['date'][:7] == month and r['date'] <= on]
     if missing_rates:
         assumptions.append(f'{missing_rates} transactions lack an exchange rate; spending totals are incomplete.')
     current = [r for r in rows if r['date'][:7] == month and r['date'] <= on]
@@ -283,32 +300,18 @@ def build_plan(person_id=None, display='USD', as_of=None):
         assumptions.append('No transactions are recorded for the current month; comfortable spending and forecasts are unavailable until coverage is established.')
     elif not transactions_fresh:
         assumptions.append('The newest transaction is more than 7 days old; refresh the spending picture before relying on comfortable spending or forecasts.')
-    savings = analytics.monthly_savings(current)
-    income = 0.0 if savings.empty else float(savings['income'].sum())
-    actual = _spend(current)
+    income, actual = analytics.signed_totals(current)
     try:
-        recurring = analytics.recurring_charges([r for r in rows if classifications.get(r['id'], 'auto') in ('auto', 'recurring')])
-    except (ValueError,TypeError):
-        recurring = []
-    recurring_vendors = {r['vendor'] for r in recurring}
-    recurring_rows = [r for r in current if classifications.get(r['id']) == 'recurring' or
-        (classifications.get(r['id'],'auto') == 'auto' and analytics.vendor_of(r.get('description','')) in recurring_vendors)]
-    one_time_rows = [r for r in current if classifications.get(r['id']) in ('planned','irregular_essential')]
-    budgets = db.get_budgets(person_id)
+        recurring, matched = recurring_review.detect(rows, person_id, month)
+    except (ValueError, TypeError):
+        recurring, matched = [], []
+    matched_ids = {r['id'] for r in matched}
+    recurring_rows = [r for r in current if r['id'] in matched_ids or r.get('classification') == 'recurring']
+    one_time_rows = [r for r in current if r.get('classification') in ('planned','irregular_essential')]
     parents = db.category_parents()
-    # Do not count a child budget again when its parent is already budgeted.
-    budget_names = {b['category'] for b in budgets}
-    budgets = [b for b in budgets if parents.get(b['category']) not in budget_names]
-    cap_values = [_usd(b['amount'],b.get('currency','USD'),on) for b in budgets]
-    planned = sum(v for v in cap_values if v is not None)
-    missing_budgets = sum(v is None for v in cap_values)
+    planned, missing_budgets, budgets = monthly_budget(person_id, on, recurring, parents)
     if missing_budgets:
         assumptions.append('Some budget amounts lack exchange rates; the monthly plan is incomplete.')
-    # Reserve recurring estimates only when not already represented by a budget.
-    for r in recurring:
-        cat = r.get('category','')
-        if cat not in budget_names and parents.get(cat) not in budget_names:
-            planned += float(r.get('monthly_cost', r.get('amount',0)) or 0)
     obligations = []
     for r in recurring:
         due = r.get('next_expected') or r.get('next_date')

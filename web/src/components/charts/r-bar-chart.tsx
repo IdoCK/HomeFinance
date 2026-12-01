@@ -1,7 +1,9 @@
+import { useChartMotion } from './chart-motion';
 import {
   Bar,
   BarChart,
   CartesianGrid,
+  Cell,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -35,6 +37,7 @@ export function BarChartR({
   ariaLabel?: string;
   valueFormat?: (n: number) => string;
 }) {
+  const chartMotion = useChartMotion();
   if (series.length === 0 || labels.length === 0) {
     return <div style={{ fontSize: 12, color: "var(--fl-muted)" }}>No data in range.</div>;
   }
@@ -71,7 +74,7 @@ export function BarChartR({
   return (
     <div>
       <ResponsiveContainer width="100%" height={height}>
-        <BarChart
+        <BarChart className={horizontal ? "period-horizontal" : undefined}
           data={rows}
           layout={horizontal ? "vertical" : "horizontal"}
           margin={{ top: 8, right: 8, bottom: 0, left: 0 }}
@@ -84,7 +87,9 @@ export function BarChartR({
           {valueAxis}
           <Tooltip cursor={{ fill: "var(--fl-line)", fillOpacity: 0.35 }} content={<LedgerTooltip valueFormat={valueFormat} />} />
           {colored.map((s) => (
-            <Bar key={s.name} dataKey={s.name} name={s.name} fill={s.color} radius={horizontal ? [0, 4, 4, 0] : [4, 4, 0, 0]} isAnimationActive={false} />
+            <Bar key={s.name} dataKey={s.name} name={s.name} fill={s.color} radius={horizontal ? [0, 4, 4, 0] : [4, 4, 0, 0]} {...chartMotion}>
+              {s.values.map((value, i) => <Cell key={i} className={value < 0 ? "reverse" : undefined} />)}
+            </Bar>
           ))}
         </BarChart>
       </ResponsiveContainer>

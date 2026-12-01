@@ -1,3 +1,4 @@
+import { Count } from "@/components/period-motion";
 import type { CSSProperties } from "react";
 import { formatMoney } from "@/components/money";
 
@@ -60,7 +61,7 @@ export function Legend({
           />
           {it.label}
           {it.total != null && (
-            <b style={{ color: "var(--fl-ink)", fontWeight: 800, marginLeft: 5 }}>{format(it.total)}</b>
+            <b style={{ color: "var(--fl-ink)", fontWeight: 800, marginLeft: 5 }}><Count value={it.total} format={format} /></b>
           )}
         </span>
       ))}

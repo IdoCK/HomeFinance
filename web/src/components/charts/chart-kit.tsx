@@ -1,5 +1,5 @@
 // Shared Recharts plumbing for the chart platform. The hand-rolled SVG charts are
-// being migrated onto Recharts (alongside the existing SVG chart components); this kit holds the house
+// being migrated onto Recharts; this kit holds the house
 // conventions every migrated chart must honour, in ONE place:
 //   - the "ledger slip" frosted tooltip (the signature interactive readout)
 //   - the partial-month split (solid settled prefix + dashed in-progress tail)

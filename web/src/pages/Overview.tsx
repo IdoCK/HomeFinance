@@ -1,6 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { PersonaName, holdingPersonaLayout } from "@/components/period-motion";
+import { supportsSectionMotion } from "@/lib/section-motion";
+import { Count, PeriodFrame, usePeriodData } from "@/components/period-motion";
+import { useQuery } from '@tanstack/react-query';
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { getOverview, getCategoryTrend, type Overview as OverviewData, type CategoryTrend } from "@/lib/api";
+import { getOverview, getCategoryTrend } from "@/lib/api";
 import { usePersona } from "@/lib/persona";
 import { personaInkForPerson } from '@/lib/persona-identity';
 import { useCurrency } from "@/lib/currency";
@@ -22,26 +26,23 @@ const MAX_CAT_LINES = 8; // one per palette color; matches Analysis › category
 export default function Overview() {
   const { personId, label, people } = usePersona();
   const { currency } = useCurrency();
-  const [data, setData] = useState<OverviewData | null>(null);
-  const [month, setMonth] = useState<string | undefined>(undefined);
-  // Category-over-time trend (all months) — mirrors Analysis › Spending by
-  // category over time, surfaced on Overview as the default all-months view.
-  const [catTrend, setCatTrend] = useState<CategoryTrend | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    getOverview({ personId, month, display: currency }).then((d) => alive && setData(d)).catch(() => alive && setData(null));
-    return () => { alive = false; };
-  }, [personId, month, currency]);
-
-  useEffect(() => {
-    let alive = true;
-    setCatTrend(null);
-    getCategoryTrend({ personId, filters: {}, display: currency })
-      .then((d) => alive && setCatTrend(d))
-      .catch(() => alive && setCatTrend({ months: [], series: [] }));
-    return () => { alive = false; };
-  }, [personId, currency]);
+  const [month, setMonth] = useState<string>();
+  const scope = personId ?? 'household';
+  const overview = useQuery({
+    queryKey: ['trends', scope, currency, month],
+    queryFn: () => getOverview({ personId, month, display: currency }),
+    staleTime: 60_000,
+    placeholderData: (previous, query) =>
+      (query?.queryKey[1] === scope || holdingPersonaLayout()) && query?.queryKey[2] === currency ? previous : undefined,
+  });
+  const { data, clock } = usePeriodData(overview.data, overview.data?.month ?? "", `${scope}:${currency}`);
+  const history = useQuery({
+    queryKey: ['category-history', scope, currency],
+    placeholderData: previous => holdingPersonaLayout() ? previous : undefined,
+    queryFn: () => getCategoryTrend({ personId, filters: {}, display: currency }),
+    staleTime: 60_000,
+  });
+  const catTrend = history.data;
 
   // Rent dwarfs everything and isn't a discretionary lever, so it's hidden from
   // the Overview category views (Top categories + Spending by category over time).
@@ -56,13 +57,14 @@ export default function Overview() {
     [data],
   );
 
+  if (overview.isError) return <p role="alert">Trends couldn’t load. <button onClick={() => overview.refetch()}>Try again</button></p>;
   if (!data) return <Loading rows={4} />;
 
   const rate = data.savings_rate;
   const months = data.months;
   const idx = months.indexOf(data.month ?? "");
   const step = (delta: number) => {
-    const next = months[idx + delta];
+    const next = months[months.indexOf(month ?? data.month ?? "") + delta];
     if (next) setMonth(next);
   };
 
@@ -100,8 +102,8 @@ export default function Overview() {
       // Committed (recurring bills) is the locked-in floor; discretionary is the
       // part you can actually steer. Solid vs. lightened so the floor reads first.
       segments: [
-        { label: "Committed", value: data.committed_spent, color: "var(--neg)" },
-        { label: "Discretionary", value: data.discretionary_spent, color: "color-mix(in srgb, var(--neg) 40%, transparent)" },
+        { label: "Recurring spending", value: data.committed_spent, color: "var(--neg)" },
+        { label: "Other spending", value: data.discretionary_spent, color: "color-mix(in srgb, var(--neg) 40%, transparent)" },
       ],
     },
     { label: "Saved", value: data.net, pct: (Math.abs(data.net) / denom) * 100, color: "var(--saved)" },
@@ -165,14 +167,14 @@ export default function Overview() {
       : topAlert
         ? `${topAlert.category} is ${topAlert.direction === "up" ? "up" : "down"}${topAlert.pct != null ? ` ${Math.abs(topAlert.pct)}%` : ""} versus your usual — your biggest shift this month. Tap AI Insights for the anonymized breakdown.`
         : topCat
-          ? `${topCat[0]} led your spending at ${formatMoney(topCat[1])} this month. Tap AI Insights for the anonymized breakdown.`
-          : `You saved ${Math.round(rate * 100)}% of income this month. Tap AI Insights to see the anonymized breakdown before sending.`;
+          ? <Count value={topCat[1]} format={n => `${topCat[0]} led your spending at ${formatMoney(n)} this month. Tap AI Insights for the anonymized breakdown.`} />
+          : <Count value={rate * 100} format={n => `You saved ${Math.round(n)}% of income this month. Tap AI Insights to see the anonymized breakdown before sending.`} />;
 
   return (
-    <div style={{ display: "grid", gap: 14 }}>
+    <PeriodFrame clock={clock}><div style={{ display: "grid", gap: 14 }}>
       <header style={{ display: "flex", alignItems: "center", gap: 8 }}>
         <h1 style={{ fontSize: 24, fontWeight: 800, letterSpacing: "-0.03em", margin: 0 }}>
-          Trends · {label}
+          Trends · <PersonaName>{label}</PersonaName>
         </h1>
       </header>
 
@@ -197,31 +199,31 @@ export default function Overview() {
               categories). The all-months charts ignore it. */}
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
             <span style={{ fontSize: 13, fontWeight: 600, color: "var(--fl-muted)" }}>
-              Safe to spend{!data.complete ? " (so far)" : ""}
+              Estimated safe to spend{!data.complete ? " (so far)" : ""}
             </span>
             <div style={{ marginLeft: "auto" }}>
               <Stepper
                 label={data.month ?? "—"}
                 onPrev={() => step(-1)}
                 onNext={() => step(1)}
-                prevDisabled={idx <= 0}
-                nextDisabled={idx < 0 || idx >= months.length - 1}
+                prevDisabled={months.indexOf(month ?? data.month ?? "") <= 0}
+                nextDisabled={months.indexOf(month ?? data.month ?? "") >= months.length - 1}
                 prevLabel="Previous month"
                 nextLabel="Next month"
               />
             </div>
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "6px 20px" }}>
-            <span data-testid="safe-to-spend" style={{ fontSize: 44, fontWeight: 800, letterSpacing: "-0.04em", lineHeight: 1 }}>
+            <span className="finance-data-in" data-testid="safe-to-spend" style={{ fontSize: 44, fontWeight: 800, letterSpacing: "-0.04em", lineHeight: 1 }}>
               <Money value={data.safe_to_spend} colored />
             </span>
             <span style={{ fontSize: 12.5, color: "var(--fl-muted)", marginLeft: "auto" }}>
-              <Money value={data.income} /> in − <Money value={data.committed} /> committed − <Money value={data.discretionary_spent} /> spent
+              <Money value={data.income} /> income minus <Money value={data.committed} /> expected recurring bills minus <Money value={data.discretionary_spent} /> other spending
             </span>
           </div>
           {data.bills_due && data.bills_due.count > 0 && (
             <div style={{ fontSize: 12, color: "var(--fl-muted)" }}>
-              {data.bills_due.count} {data.bills_due.count === 1 ? "bill" : "bills"} (~<Money value={data.bills_due.amount} />) still due this month
+              <Count value={data.bills_due.count} format={n => Math.round(n) + (Math.round(n) === 1 ? " bill" : " bills")} /> (~<Money value={data.bills_due.amount} />) still due this month
             </div>
           )}
         </section>
@@ -237,7 +239,7 @@ export default function Overview() {
             background: "var(--fl-frame)", color: "var(--fl-ink)",
           }}
         >
-          <Money value={data.uncategorized.amount} /> across {data.uncategorized.count} uncategorized →
+          <Money value={data.uncategorized.amount} /> across <Count value={data.uncategorized.count} /> uncategorized →
         </Link>
       )}
 
@@ -246,7 +248,7 @@ export default function Overview() {
           {data.alerts.map((a) => {
             const up = a.direction === "up";
             const color = up ? "var(--neg-ink)" : "var(--pos-ink)";
-            const detail = a.new ? "new this month" : `${up ? "↑" : "↓"} ${Math.abs(a.pct ?? 0)}% vs usual`;
+            const detail = a.new ? "new this month" : <Count value={Math.abs(a.pct ?? 0)} format={n => `${up ? "↑" : "↓"} ${Number(n.toFixed(1))}% vs usual`} />;
             return (
               <span key={a.category} style={{
                 display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13,
@@ -274,7 +276,7 @@ export default function Overview() {
           <LineChart labels={trendLabels} series={trendSeries} ariaLabel="Income, spending and net saved per month" />
           {/* Overview shows the all-months trend; deeper month/category
               comparison lives in Analysis. Redirect rather than duplicate it. */}
-          <Link to="/analysis" style={{ display: "inline-block", marginTop: 12, fontSize: 12, fontWeight: 600, color: "var(--persona-solid)", textDecoration: "none" }}>
+          <Link viewTransition={supportsSectionMotion()} to="/analysis" style={{ display: "inline-block", marginTop: 12, fontSize: 12, fontWeight: 600, color: "var(--persona-solid)", textDecoration: "none" }}>
             Compare months & categories in Analysis →
           </Link>
         </section>
@@ -282,12 +284,12 @@ export default function Overview() {
         <section className="frosted-card" style={CARD}>
           <CardHeaderRow>{monthName}</CardHeaderRow>
           <div style={{ display: "flex", alignItems: "baseline", gap: 10, margin: "2px 0 6px" }}>
-            <span data-testid="net" style={{ fontSize: 40, fontWeight: 800, letterSpacing: "-0.04em", lineHeight: 1 }}>
+            <span className="finance-data-in" data-testid="net" style={{ fontSize: 40, fontWeight: 800, letterSpacing: "-0.04em", lineHeight: 1 }}>
               <Money value={data.net} colored />
             </span>
             {delta != null && (deltaTrustworthy ? (
               <span style={{ fontSize: 11, fontWeight: 700, color: delta >= 0 ? "var(--pos-ink)" : "var(--neg-ink)", background: `color-mix(in srgb, ${delta >= 0 ? "var(--pos)" : "var(--neg)"} 12%, transparent)`, padding: "2px 7px", borderRadius: 999 }}>
-                {delta >= 0 ? "▲" : "▼"} {Math.abs(Math.round(delta)).toLocaleString()}
+                {delta >= 0 ? "▲" : "▼"} <Count value={Math.abs(delta)} />
               </span>
             ) : (
               <span title="A month in this comparison is incomplete" style={{ fontSize: 11, fontWeight: 700, color: "var(--fl-muted)", background: "var(--fl-frame)", padding: "2px 7px", borderRadius: 999, border: "1px dashed var(--fl-line)" }}>
@@ -306,6 +308,7 @@ export default function Overview() {
           Spending by category over time
         </CardHeaderRow>
         {(() => {
+          if (history.isError) return <p role="alert">Category history couldn’t load. <button onClick={() => history.refetch()}>Try again</button></p>;
           if (catTrend == null) return <Loading rows={2} />;
           const series = catTrend.series.filter((s) => !isHiddenCat(s.name));
           if (series.length === 0)
@@ -318,7 +321,7 @@ export default function Overview() {
             />
           );
         })()}
-        <Link to="/analysis" style={{ display: "inline-block", marginTop: 12, fontSize: 12, fontWeight: 600, color: "var(--persona-solid)", textDecoration: "none" }}>
+        <Link viewTransition={supportsSectionMotion()} to="/analysis" style={{ display: "inline-block", marginTop: 12, fontSize: 12, fontWeight: 600, color: "var(--persona-solid)", textDecoration: "none" }}>
           Compare months & categories in Analysis →
         </Link>
       </section>
@@ -326,7 +329,7 @@ export default function Overview() {
       {/* Row 2: savings rate + who spent what + AI insights */}
       <div className="fl-row-3">
         <section className="frosted-card" style={CARD}>
-          <CardHeaderRow action={<span style={{ fontSize: 18, fontWeight: 800 }}>{rate == null ? "—" : `${Math.round(rate * 100)}%`}</span>}>
+          <CardHeaderRow action={<span style={{ fontSize: 18, fontWeight: 800 }}>{rate == null ? "—" : <Count value={rate * 100} format={n => Math.round(n) + "%"} />}</span>}>
             Savings rate
           </CardHeaderRow>
           {rolling3.length > 0 ? (
@@ -371,6 +374,6 @@ export default function Overview() {
           {aiBody}
         </GradientCard>
       </div>
-    </div>
+    </div></PeriodFrame>
   );
 }

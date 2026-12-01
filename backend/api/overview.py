@@ -4,6 +4,7 @@ import pandas as pd
 from fastapi import APIRouter
 
 from modules import database as db
+from modules import recurring as review
 from modules import analytics
 from modules import fx
 
@@ -83,12 +84,9 @@ def overview(person_id: Optional[int] = None, month: Optional[str] = None,
     # then subtract discretionary already spent. The committed/discretionary split
     # of this month's spend also powers the Overview spend bar (committed = spend on
     # vendors detected as recurring). Computed in USD base, scaled to display.
-    recurring = analytics.recurring_charges(txns)
-    committed = analytics.committed_monthly(recurring)  # {fixed, variable, total}
-    recurring_vendors = {r["vendor"] for r in recurring}
-    committed_rows = [t for t in month_txns
-                      if t.get('classification', 'auto') in ('auto', 'recurring')
-                      and analytics.vendor_of(t.get("description", "")) in recurring_vendors]
+    recurring, matched = review.detect(txns, person_id, month)
+    committed = analytics.committed_monthly(recurring)
+    committed_rows = [t for t in matched if t['date'][:7] == month]
     committed_spent_base = sum(analytics.category_totals(committed_rows).values())
     discretionary_spent_base = max(0.0, sel["spend"] - committed_spent_base)
     safe_to_spend_base = sel["income"] - committed["total"] - discretionary_spent_base

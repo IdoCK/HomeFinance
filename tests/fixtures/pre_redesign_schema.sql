@@ -81,8 +81,8 @@ CREATE TABLE people (
                 id   INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT UNIQUE NOT NULL
             );
-INSERT INTO "people" VALUES(1,'Ido');
-INSERT INTO "people" VALUES(2,'Aviv');
+INSERT INTO "people" VALUES(1,'Dom');
+INSERT INTO "people" VALUES(2,'Abby');
 CREATE TABLE transaction_tags (
                 transaction_id INTEGER NOT NULL,
                 event_id       INTEGER NOT NULL,

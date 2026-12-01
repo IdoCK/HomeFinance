@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { personaInkForPerson, resolvePersonaPerson } from './persona-identity';
 
 test('default names retain identity colors even when database ordering is reversed', () => {
-  const people = [{ id: 1, name: 'Aviv' }, { id: 2, name: 'Ido' }];
+  const people = [{ id: 1, name: 'Abby' }, { id: 2, name: 'Dom' }];
   expect(resolvePersonaPerson(people, 'you').id).toBe(2);
   expect(resolvePersonaPerson(people, 'spouse').id).toBe(1);
   expect(personaInkForPerson(2, people)).toBe('var(--persona-you)');

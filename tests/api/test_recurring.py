@@ -41,3 +41,28 @@ def test_recurring_collapses_via_vendor_rule(client, people):
     amazon = [c for c in data["charges"] if c["vendor"] == "Amazon"]
     assert len(amazon) == 1
     assert amazon[0]["count"] == 4
+
+
+def test_review_updates_estimates_by_owner_and_restores_without_editing_ledger(client, people):
+    from modules import database as db
+    first, second = [p["id"] for p in people]
+    for owner in (first, second):
+        db.add_transactions(owner, _monthly("NETFLIX.COM", amount=-20))
+    rows = db.get_transactions()
+    vendor = client.get('/api/recurring').json()['charges'][0]['vendor']
+
+    def mark(status, owner=None):
+        response = client.put('/api/recurring/review', json=dict(vendor=vendor, status=status, person_id=owner))
+        assert response.status_code == 200
+
+    mark('not_recurring', first)
+    assert not client.get('/api/recurring', params={'person_id': first}).json()['charges']
+    assert client.get('/api/recurring').json()['committed']['total'] == 20
+    assert client.get('/api/overview', params={'person_id': first}).json()['committed'] == 0
+    assert client.get('/api/planning', params={'person_id': first}).json()['month_plan']['planned_spend'] == 0
+    mark('ended')
+    assert client.get('/api/recurring').json()['committed']['total'] == 0
+    assert {r['status'] for r in client.get('/api/recurring').json()['reviews']} == {'ended'}
+    mark('active', first)
+    assert client.get('/api/recurring').json()['committed']['total'] == 20
+    assert db.get_transactions() == rows

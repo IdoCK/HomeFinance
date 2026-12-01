@@ -1,3 +1,4 @@
+import { PersonaName, holdingPersonaLayout } from "@/components/period-motion";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { pillStyle as pill } from "@/lib/ui";
 import {
@@ -47,9 +48,9 @@ export default function Events() {
   const scope = `${personId ?? 'household'}:${currency}`;
   type EventRow = FinanceEvent & { rate_stale?: boolean; counted_txn_count?: number };
   const [result, setResult] = useState<{ scope: string; events: EventRow[]; error: boolean } | null>(null);
-  const events = result?.scope === scope ? result.events : [];
+  const events = result && (result.scope === scope || holdingPersonaLayout()) ? result.events : [];
   const error = result?.scope === scope && result.error;
-  const loading = result?.scope !== scope;
+  const loading = !result || (result.scope !== scope && !holdingPersonaLayout());
   const request = useRef(0);
   const [name, setName] = useState("");
   const [kind, setKind] = useState("tagged");
@@ -98,7 +99,7 @@ export default function Events() {
   return (
     <div style={{ display: "grid", gap: 16, maxWidth: 820 }}>
       <header style={{ display: "flex", alignItems: "baseline", gap: 12 }}>
-        <h1 style={{ fontWeight: 800, letterSpacing: "-0.03em", fontSize: 24, margin: 0 }}>Events · {label}</h1>
+        <h1 style={{ fontWeight: 800, letterSpacing: "-0.03em", fontSize: 24, margin: 0 }}>Events · <PersonaName>{label}</PersonaName></h1>
         <span style={{ color: "var(--fl-muted)", fontSize: 13 }}>tag spending to trips, projects & occasions</span>
       </header>
 

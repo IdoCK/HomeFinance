@@ -1,3 +1,4 @@
+from functools import cache
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException
@@ -11,16 +12,17 @@ router = APIRouter(prefix="/transactions", tags=["transactions"])
 
 
 def _with_metadata(rows, person_id=None):
-    metadata = {t['id']: t for t in db.get_effective_transactions(person_id)}
+    metadata = {t['id']: t for t in db.get_effective_transactions(person_id, rows=rows)}
     return [{**row, 'state': metadata[row['id']]['state'],
              'classification': metadata[row['id']]['classification']} for row in rows]
 
 
-def _display_row(row, display, filename=None):
+def _display_row(row, display, filename=None, rate_for=fx.display_factor):
     base = row.get("amount_base")
     if base is None and row.get("currency", "USD") == "USD":
         base = row.get("amount")
-    amount = fx.convert(base, display, row.get("date"))
+    rate = rate_for(display, row.get("date")) if base is not None else None
+    amount = base * rate if rate else None
     return {**row, "original_amount": row.get("amount"),
             "original_currency": row.get("currency", "USD"), "amount_base": base,
             "display_currency": display, "rate_stale": amount is None,
@@ -36,7 +38,8 @@ def list_transactions(person_id: Optional[int] = None, display: str = "USD"):
     # filter by source file. Legacy rows (no file_hash) get filename=None.
     names = {(im["person_id"], im["file_hash"]): im["filename"]
              for im in db.list_imports(person_id)}
-    return [_display_row(t, display, names.get((t.get("person_id"), t.get("file_hash")))) for t in rows]
+    rate_for = cache(fx.display_factor)
+    return [_display_row(t, display, names.get((t.get("person_id"), t.get("file_hash"))), rate_for) for t in rows]
 
 
 @router.get("/transfers")

@@ -7,7 +7,7 @@ import Events from './Events';
 import Analysis from './Analysis';
 
 const mocks = vi.hoisted(() => ({ budgets: vi.fn(), summary: vi.fn(), recurring: vi.fn(), events: vi.fn(), trend: vi.fn(), drill: vi.fn(), compare: vi.fn(), overlap: vi.fn(), scope: { personId: 1 } }));
-vi.mock('@/lib/persona', () => ({ usePersona: () => ({ personId: mocks.scope.personId, label: 'Ido', persona: 'joint' }) }));
+vi.mock('@/lib/persona', () => ({ usePersona: () => ({ personId: mocks.scope.personId, label: 'Dom', persona: 'joint' }) }));
 vi.mock('@/lib/currency', () => ({ useCurrency: () => ({ currency: 'USD' }), getActiveCurrency: () => 'USD' }));
 vi.mock('@/lib/api', () => ({ getBudgets: mocks.budgets, getBudgetSummary: mocks.summary, getRecurring: mocks.recurring, getEvents: mocks.events,
   getFilterOptions: () => Promise.resolve({ months: [], categories: [], events: [] }), getCategoryTrend: mocks.trend, getDrill: mocks.drill, getCompare: mocks.compare, getOverlap: mocks.overlap,

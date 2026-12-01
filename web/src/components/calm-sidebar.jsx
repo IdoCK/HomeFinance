@@ -1,3 +1,4 @@
+import { supportsSectionMotion } from "@/lib/section-motion";
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { House, CalendarDays, List, ShieldCheck, Layers, Menu, X, Moon, Sun, ChartLine, BarChart3, Target, Repeat, Landmark, CalendarRange, SlidersHorizontal, Sparkles, Settings, BookOpen, Upload } from 'lucide-react';
@@ -33,7 +34,7 @@ export function CalmSidebar({ onMobileOpenChange }) {
     document.addEventListener('keydown', escape);
     return () => document.removeEventListener('keydown', escape);
   }, [open, close]);
-  const { persona, setPersona, names } = usePersona();
+  const { persona, selectedPersona = persona, setPersona, names } = usePersona();
   const { currency, setCurrency } = useCurrency();
   const { theme, toggle } = useTheme();
   return <>
@@ -42,14 +43,14 @@ export function CalmSidebar({ onMobileOpenChange }) {
       <button ref={trigger} onKeyDown={(event) => { if (open && event.key === 'Tab' && event.shiftKey) { event.preventDefault(); lastControl.current?.focus(); } }} aria-label={open ? 'Close navigation' : 'Open navigation'} aria-expanded={open} aria-controls="calm-navigation" onClick={() => { const next = !open; setOpen(next); onMobileOpenChange(next && Boolean(window.matchMedia?.('(max-width: 640px)').matches)); }}>{open ? <X aria-hidden /> : <Menu aria-hidden />}</button>
     </div>
     <aside id="calm-navigation" className={cn('calm-sidebar', open && 'is-open')}>
-      <NavLink className="calm-brand" to="/" onClick={() => close()} aria-label="HomeFinance home"><img src="/homefinancelogo.png" alt="HomeFinance" width="36" height="36" /><span>HomeFinance</span></NavLink>
+      <NavLink viewTransition={supportsSectionMotion()} className="calm-brand" to="/" onClick={() => close()} aria-label="HomeFinance home"><img src="/homefinancelogo.png" alt="HomeFinance" width="36" height="36" /><span>HomeFinance</span></NavLink>
       <fieldset className="finance-person-selector">
         <legend>Household view</legend>
-        <div>{[['joint', 'Household'], ['you', names.you], ['spouse', names.spouse]].map(([key, label]) => <button key={key} type="button" data-persona-choice={key} aria-pressed={persona === key} onClick={() => setPersona(key)}>{label}</button>)}</div>
+        <div>{[['joint', 'Household'], ['you', names.you], ['spouse', names.spouse]].map(([key, label]) => <button key={key} type="button" data-persona-choice={key} aria-pressed={selectedPersona === key} onClick={() => { if (selectedPersona !== key) setPersona(key); }}>{label}</button>)}</div>
       </fieldset>
       <nav aria-label="Main navigation" className="calm-main-nav">{groups.map((group) => <div className="finance-nav-group" key={group.name}>
         <h2>{group.name}</h2>
-        {group.links.map(([to, label, Icon]) => <NavLink key={to} to={to} end={to === '/'} onClick={() => close()} className={({ isActive }) => cn('calm-nav-link', isActive && 'active')}><Icon size={17} strokeWidth={1.7} aria-hidden /><span>{label}</span></NavLink>)}
+        {group.links.map(([to, label, Icon]) => <NavLink viewTransition={supportsSectionMotion()} key={to} to={to} end={to === '/'} onClick={() => close()} className={({ isActive }) => cn('calm-nav-link', isActive && 'active')}><Icon size={17} strokeWidth={1.7} aria-hidden /><span>{label}</span></NavLink>)}
       </div>)}</nav>
       <div className="calm-sidebar-bottom">
         <label>Display currency<select aria-label="Display currency" value={currency} onChange={(e) => setCurrency(e.target.value)}><option value="USD">USD · $</option><option value="ILS">ILS · ₪</option></select></label>

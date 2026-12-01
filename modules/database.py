@@ -223,6 +223,14 @@ def init_db():
                 keywords  TEXT DEFAULT ''
             );
 
+            CREATE TABLE IF NOT EXISTS recurring_reviews (
+                person_id INTEGER NOT NULL REFERENCES people(id),
+                vendor TEXT NOT NULL COLLATE NOCASE,
+                status TEXT NOT NULL CHECK(status IN ('not_recurring', 'ended')),
+                reviewed_on TEXT NOT NULL,
+                PRIMARY KEY(person_id, vendor)
+            );
+
             -- User-defined events to slice spending by (Analysis filter). person_id
             -- NULL = household. kind: 'window' (start_date..end_date, e.g. a trip),
             -- 'recurring' (rule JSON of dow / day_of_month / month_day, e.g. paydays,
@@ -257,19 +265,19 @@ def init_db():
         # people. Guarded by NOT EXISTS so a DB that already carries the
         # canonical name (plus a stray legacy row from a re-seed) doesn't hit a
         # UNIQUE(name) collision on upgrade — the stray is simply left in place.
-        c.execute("UPDATE people SET name='Ido' WHERE name='You' "
-                  "AND NOT EXISTS (SELECT 1 FROM people WHERE name='Ido')")
-        c.execute("UPDATE people SET name='Aviv' WHERE name='Spouse' "
-                  "AND NOT EXISTS (SELECT 1 FROM people WHERE name='Aviv')")
+        c.execute("UPDATE people SET name='Dom' WHERE name='You' "
+                  "AND NOT EXISTS (SELECT 1 FROM people WHERE name='Dom')")
+        c.execute("UPDATE people SET name='Abby' WHERE name='Spouse' "
+                  "AND NOT EXISTS (SELECT 1 FROM people WHERE name='Abby')")
         # Seed an empty household only. Renaming both existing members must not
         # create two fresh default members on the next launch: that would make
         # the person selector prefer empty owners over the historical ledger.
         existing_people = c.execute("SELECT name FROM people ORDER BY id").fetchall()
         if not existing_people:
-            for name in ("Ido", "Aviv"):
+            for name in ("Dom", "Abby"):
                 c.execute("INSERT INTO people(name) VALUES (?)", (name,))
         elif len(existing_people) == 1:
-            companion = "Ido" if existing_people[0]["name"] == "Aviv" else "Aviv"
+            companion = "Dom" if existing_people[0]["name"] == "Abby" else "Abby"
             c.execute("INSERT OR IGNORE INTO people(name) VALUES (?)", (companion,))
 
         # Ensure a legacy categories table has the `parent` column before we merge it,
@@ -445,13 +453,14 @@ def get_transactions(person_id=None):
         return [dict(r) for r in conn.execute(q, params)]
 
 
-def get_effective_transactions(person_id=None):
+def get_effective_transactions(person_id=None, *, rows=None):
     """Read-only analytics view with classification and pending-state overlays.
 
     Historic amount/inclusion fields remain untouched in storage and in
     get_transactions. Optional sidecars are read only when already present.
     """
-    rows = get_transactions(person_id)
+    if rows is None:
+        rows = get_transactions(person_id)
     with get_conn() as conn:
         tables = {r['name'] for r in conn.execute(
             "SELECT name FROM sqlite_master WHERE type='table' AND name IN "

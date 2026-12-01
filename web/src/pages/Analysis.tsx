@@ -1,3 +1,6 @@
+import { PersonaName } from "@/components/period-motion";
+import { changeSection } from "@/lib/section-motion";
+import { PeriodFrame, usePeriodResult } from "@/components/period-motion";
 import { useEffect, useState } from "react";
 import {
   getFilterOptions, getCategoryTrend,
@@ -22,22 +25,21 @@ const MAX_LINES = 8; // one per palette color; busier than this is unreadable
 function ExploreTab({ personId, filters }: { personId?: number; filters: AnalysisFilters }) {
   const { currency } = useCurrency();
   const [rollup, setRollup] = useState(false);
-  const [trend, setTrend] = useState<CategoryTrend | null>(null);
+  const { data: trend, clock, receive } = usePeriodResult<CategoryTrend>(JSON.stringify([filters,rollup]), JSON.stringify([personId,currency]));
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     let alive = true;
-    setTrend(null);
     setError(false);
     getCategoryTrend({ personId, rollup, filters, display: currency })
-      .then((d) => alive && setTrend(d))
+      .then((d) => alive && receive(d))
       .catch(() => alive && setError(true));
     return () => { alive = false; };
-  }, [personId, rollup, filters, currency, retry]);
+  }, [personId, rollup, filters, currency, retry, receive]);
 
   return (
-    <div style={{ display: "grid", gap: 14 }}>
+    <PeriodFrame clock={clock}><div style={{ display: "grid", gap: 14 }}>
       <section className="frosted-card" style={CARD}>
         <CardHeaderRow
           action={
@@ -67,7 +69,7 @@ function ExploreTab({ personId, filters }: { personId?: number; filters: Analysi
         <CardHeaderRow>Drill down</CardHeaderRow>
         <DrillDown personId={personId} filters={filters} />
       </section>
-    </div>
+    </div></PeriodFrame>
   );
 }
 
@@ -98,7 +100,7 @@ export default function Analysis() {
     <div style={{ display: "grid", gap: 14 }}>
       <header style={{ display: "flex", alignItems: "center", gap: 8 }}>
         <h1 style={{ fontSize: 24, fontWeight: 800, letterSpacing: "-0.03em", margin: 0 }}>
-          Analysis · {label}
+          Analysis · <PersonaName>{label}</PersonaName>
         </h1>
       </header>
 
@@ -107,7 +109,7 @@ export default function Analysis() {
       ) : (
         <>
           <FilterBar options={options} value={filters} onChange={setFilters} />
-          <Tabs value={tab} onValueChange={setTab}>
+          <Tabs value={tab} onValueChange={next => changeSection(() => setTab(next))}>
             <TabsList>
               <TabsTrigger value="explore">Explore</TabsTrigger>
               <TabsTrigger value="compare">Compare</TabsTrigger>

@@ -1,3 +1,4 @@
+import { PersonaName } from "@/components/period-motion";
 import { useEffect, useMemo, useState } from "react";
 import { getOverview, getNetWorth, getCategoryTrend, type Overview, type NetWorthData, type CategoryTrend } from "@/lib/api";
 import { usePersona } from "@/lib/persona";
@@ -60,7 +61,7 @@ export default function Studio() {
   return (
     <div className="finance-studio" style={{ display: "grid", gap: 18 }}>
       <header style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
-        <h1 style={{ fontSize: 24, fontWeight: 800, letterSpacing: "-0.03em", margin: 0 }}>Studio · {label}</h1>
+        <h1 style={{ fontSize: 24, fontWeight: 800, letterSpacing: "-0.03em", margin: 0 }}>Studio · <PersonaName>{label}</PersonaName></h1>
         <span style={{ color: "var(--fl-muted)", fontSize: 13 }}>build a chart, then pin it to your board</span>
       </header>
 
