@@ -19,6 +19,7 @@ import { personaInkForPerson } from '@/lib/persona-identity';
 import { useCurrency } from "@/lib/currency";
 import { Count } from "@/components/period-motion";
 import { Money, formatMoney } from "@/components/money";
+import { isBrowserDemo } from '@/lib/browser-demo';
 
 const classificationChoices: [TransactionClassification, string][] = [['auto', 'Automatic'], ['recurring', 'Recurring'], ['discretionary', 'Discretionary'], ['planned', 'Planned purchase'], ['irregular_essential', 'Irregular essential'], ['transfer', 'Transfer'], ['card_payment', 'Card payment']];
 
@@ -114,7 +115,7 @@ export default function Transactions({ onChanged }: { onChanged?: () => void } =
   // from the Overview uncategorized badge. Read once at mount (BrowserRouter keeps
   // window.location in sync after a <Link> navigation).
   const [category, setCategory] = useState(
-    () => new URLSearchParams(window.location.search).get("category") ?? "all",
+    () => params.get("category") ?? "all",
   );
   const [include, setInclude] = useState<IncludeFilter>("all");
   const [ccyFilter, setCcyFilter] = useState<string>("all");
@@ -132,7 +133,7 @@ export default function Transactions({ onChanged }: { onChanged?: () => void } =
     let alive = true;
     scopeEpoch.current += 1;
     getTransactions({ personId, display: currency }).then((d) => alive && setData(d)).catch(() => alive && setData([]));
-    getTransferPairs(personId).then((p) => alive && setPairs(p)).catch(() => alive && setPairs([]));
+    if (!isBrowserDemo) getTransferPairs(personId).then((p) => alive && setPairs(p)).catch(() => alive && setPairs([]));
     return () => { alive = false; scopeEpoch.current += 1; };
   }, [personId, currency]);
 
@@ -307,6 +308,7 @@ export default function Transactions({ onChanged }: { onChanged?: () => void } =
         minSize: 110,
         cell: (c) => {
           const row = c.row.original;
+          if (isBrowserDemo) return row.category;
           return (
             <input
               list="hf-categories"
@@ -350,7 +352,7 @@ export default function Transactions({ onChanged }: { onChanged?: () => void } =
         enableSorting: false,
         size: 200,
         minSize: 160,
-        cell: (c) => <ClassificationCell row={c.row.original} save={setClassification} />,
+        cell: (c) => isBrowserDemo ? classificationChoices.find(([value]) => value === (c.row.original.classification ?? 'auto'))?.[1] : <ClassificationCell row={c.row.original} save={setClassification} />,
       },
       {
         accessorKey: "included",
@@ -361,6 +363,7 @@ export default function Transactions({ onChanged }: { onChanged?: () => void } =
         maxSize: 72,
         cell: (c) => {
           const row = c.row.original;
+          if (isBrowserDemo) return row.included ? 'Yes' : 'No';
           return (
             <div style={{ textAlign: "center" }}>
               <input
@@ -456,9 +459,9 @@ export default function Transactions({ onChanged }: { onChanged?: () => void } =
                 : <option key={f} value={f}>{f}</option>,
             )}
           </select>
-          <Link to="/import" style={{ ...pill, textDecoration: "none", fontWeight: 700, color: "var(--brand-accent)", display: "inline-flex", alignItems: "center" }}>
+          {!isBrowserDemo && <Link to="/import" style={{ ...pill, textDecoration: "none", fontWeight: 700, color: "var(--brand-accent)", display: "inline-flex", alignItems: "center" }}>
             + Import
-          </Link>
+          </Link>}
         </div>
       </header>
 

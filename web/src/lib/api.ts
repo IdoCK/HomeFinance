@@ -1,6 +1,7 @@
 import { trackPersonaRead } from "./persona-reads";
 import type { Currency } from "@/lib/currency";
 import { notifyFinancialChange } from './financial-events';
+import { isBrowserDemo, readBrowserDemo } from './browser-demo';
 
 const BASE = "/api";
 
@@ -13,13 +14,16 @@ function qs(params: Record<string, string | number | undefined>): string {
 }
 
 export async function apiGet<T>(path: string, params: Record<string, string | number | undefined> = {}): Promise<T> {
-  return trackPersonaRead(fetch(`${BASE}${path}${qs(params)}`).then(res => {
+  const request = path + qs(params);
+  if (isBrowserDemo) return trackPersonaRead(readBrowserDemo<T>(request));
+  return trackPersonaRead(fetch(`${BASE}${request}`).then(res => {
     if (!res.ok) throw new Error(`GET ${path} -> ${res.status}`);
     return res.json() as Promise<T>;
   }));
 }
 
 export async function apiSend<T>(method: "POST" | "PATCH" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T> {
+  if (isBrowserDemo) throw new Error('The browser demo is read-only');
   const res = await fetch(`${BASE}${path}`, {
     method,
     headers: body === undefined ? {} : { "Content-Type": "application/json" },

@@ -4,6 +4,7 @@ import { collectPersonaReads } from "./persona-reads";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { getPeople, type Person } from "./api";
 import { PERSONA_NAMES, resolvePersonaPerson } from './persona-identity';
+import { isBrowserDemo } from './browser-demo';
 
 export type PersonaKey = "you" | "spouse" | "joint";
 
@@ -36,9 +37,10 @@ export function personaSolid(persona: PersonaKey): string {
 
 export function PersonaProvider({ children }: { children: React.ReactNode }) {
   const [people, setPeople] = useState<Person[]>([]);
-  const [persona, commitPersona] = useState<PersonaKey>("you");
+  const initialPersona = isBrowserDemo ? 'joint' : 'you';
+  const [persona, commitPersona] = useState<PersonaKey>(initialPersona);
 
-  const [selectedPersona, selectPersona] = useState<PersonaKey>("you");
+  const [selectedPersona, selectPersona] = useState<PersonaKey>(initialPersona);
   const [switching, setSwitching] = useState(false);
   const [clock] = useState(createClock);
   const active = useRef<AbortController | null>(null);

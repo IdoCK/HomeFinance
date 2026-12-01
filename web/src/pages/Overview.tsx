@@ -4,6 +4,7 @@ import { Count, PeriodFrame, usePeriodData } from "@/components/period-motion";
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { isBrowserDemo } from "@/lib/browser-demo";
 import { getOverview, getCategoryTrend } from "@/lib/api";
 import { usePersona } from "@/lib/persona";
 import { personaInkForPerson } from '@/lib/persona-identity';
@@ -276,9 +277,9 @@ export default function Overview() {
           <LineChart labels={trendLabels} series={trendSeries} ariaLabel="Income, spending and net saved per month" />
           {/* Overview shows the all-months trend; deeper month/category
               comparison lives in Analysis. Redirect rather than duplicate it. */}
-          <Link viewTransition={supportsSectionMotion()} to="/analysis" style={{ display: "inline-block", marginTop: 12, fontSize: 12, fontWeight: 600, color: "var(--persona-solid)", textDecoration: "none" }}>
+          {!isBrowserDemo && <Link viewTransition={supportsSectionMotion()} to="/analysis" style={{ display: "inline-block", marginTop: 12, fontSize: 12, fontWeight: 600, color: "var(--persona-solid)", textDecoration: "none" }}>
             Compare months & categories in Analysis →
-          </Link>
+          </Link>}
         </section>
 
         <section className="frosted-card" style={CARD}>
@@ -321,13 +322,13 @@ export default function Overview() {
             />
           );
         })()}
-        <Link viewTransition={supportsSectionMotion()} to="/analysis" style={{ display: "inline-block", marginTop: 12, fontSize: 12, fontWeight: 600, color: "var(--persona-solid)", textDecoration: "none" }}>
+        {!isBrowserDemo && <Link viewTransition={supportsSectionMotion()} to="/analysis" style={{ display: "inline-block", marginTop: 12, fontSize: 12, fontWeight: 600, color: "var(--persona-solid)", textDecoration: "none" }}>
           Compare months & categories in Analysis →
-        </Link>
+        </Link>}
       </section>
 
       {/* Row 2: savings rate + who spent what + AI insights */}
-      <div className="fl-row-3">
+      <div className={isBrowserDemo ? "fl-row-2" : "fl-row-3"}>
         <section className="frosted-card" style={CARD}>
           <CardHeaderRow action={<span style={{ fontSize: 18, fontWeight: 800 }}>{rate == null ? "—" : <Count value={rate * 100} format={n => Math.round(n) + "%"} />}</span>}>
             Savings rate
@@ -366,13 +367,13 @@ export default function Overview() {
                 : <div style={{ fontSize: 12, color: "var(--fl-muted)" }}>No spending yet.</div>)}
         </section>
 
-        <GradientCard
+        {!isBrowserDemo && <GradientCard
           ariaLabel="AI insights"
           tag={<><span aria-hidden>✦</span> AI Insights</>}
           headline={aiHeadline}
         >
           {aiBody}
-        </GradientCard>
+        </GradientCard>}
       </div>
     </div></PeriodFrame>
   );

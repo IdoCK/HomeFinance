@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
-import { createBrowserRouter } from "react-router-dom";
+import { createBrowserRouter, createHashRouter, Navigate, type RouteObject } from "react-router-dom";
 import { AppLayout } from "@/components/app-layout";
+import { browserDemoRoutes, isBrowserDemo } from "@/lib/browser-demo";
 
 import { RouteError } from '@/components/route-error';
 
@@ -9,12 +10,7 @@ function page(load: () => Promise<{ default: ComponentType }>) {
   return async () => ({ Component: (await load()).default });
 }
 
-export const router = createBrowserRouter([
-  {
-    path: "/",
-    element: <AppLayout />,
-    errorElement: <RouteError />,
-    children: [
+const children: RouteObject[] = [
       { index: true, lazy: page(() => import("@/pages/MonthlyHome")) },
       { path: "trends", lazy: page(() => import("@/pages/Overview")) },
       { path: "plan", lazy: page(() => import("@/pages/Plan")) },
@@ -32,6 +28,14 @@ export const router = createBrowserRouter([
       { path: "insights", lazy: page(() => import("@/pages/Insights")) },
       { path: "settings", lazy: page(() => import("@/pages/SettingsCalm")) },
       { path: "guide", lazy: page(() => import("@/pages/Guide")) },
-    ],
-  },
-]);
+];
+
+const createRouter = isBrowserDemo ? createHashRouter : createBrowserRouter;
+export const router = createRouter([{
+  path: '/',
+  element: <AppLayout />,
+  errorElement: <RouteError />,
+  children: isBrowserDemo
+    ? [...children.filter(route => browserDemoRoutes.has(`/${route.path ?? ''}`)), { path: '*', element: <Navigate replace to="/" /> }]
+    : children,
+}]);
