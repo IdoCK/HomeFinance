@@ -6,6 +6,7 @@ import { usePersona } from '@/lib/persona';
 import { useCurrency } from '@/lib/currency';
 import { useTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
+import { browserDemoRoutes, isBrowserDemo } from '@/lib/browser-demo';
 
 const groups = [
   { name: 'Review', links: [['/', 'Home', House], ['/analysis', 'Analysis', BarChart3], ['/trends', 'Trends', ChartLine], ['/transactions', 'Transactions', List]] },
@@ -13,6 +14,8 @@ const groups = [
   { name: 'Wealth', links: [['/networth', 'Net worth', Landmark], ['/security', 'Financial Security', ShieldCheck]] },
   { name: 'Tools', links: [['/sources', 'Sources', Layers], ['/import', 'Import statements', Upload], ['/studio', 'Studio', ChartLine], ['/insights', 'AI insights', Sparkles], ['/settings', 'Settings', Settings], ['/guide', 'Guide', BookOpen]] },
 ];
+const navigation = isBrowserDemo ? groups.map(group => ({ ...group, links: group.links.filter(([to]) => browserDemoRoutes.has(to)) })).filter(group => group.links.length) : groups;
+const logo = `${import.meta.env.BASE_URL}homefinancelogo.png`;
 export function CalmSidebar({ onMobileOpenChange }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef(null);
@@ -39,16 +42,16 @@ export function CalmSidebar({ onMobileOpenChange }) {
   const { theme, toggle } = useTheme();
   return <>
     <div className="calm-mobile-header">
-      <span><img src="/homefinancelogo.png" alt="" width="32" height="32" />HomeFinance</span>
+      <span><img src={logo} alt="" width="32" height="32" />HomeFinance</span>
       <button ref={trigger} onKeyDown={(event) => { if (open && event.key === 'Tab' && event.shiftKey) { event.preventDefault(); lastControl.current?.focus(); } }} aria-label={open ? 'Close navigation' : 'Open navigation'} aria-expanded={open} aria-controls="calm-navigation" onClick={() => { const next = !open; setOpen(next); onMobileOpenChange(next && Boolean(window.matchMedia?.('(max-width: 640px)').matches)); }}>{open ? <X aria-hidden /> : <Menu aria-hidden />}</button>
     </div>
     <aside id="calm-navigation" className={cn('calm-sidebar', open && 'is-open')}>
-      <NavLink viewTransition={supportsSectionMotion()} className="calm-brand" to="/" onClick={() => close()} aria-label="HomeFinance home"><img src="/homefinancelogo.png" alt="HomeFinance" width="36" height="36" /><span>HomeFinance</span></NavLink>
+      <NavLink viewTransition={supportsSectionMotion()} className="calm-brand" to="/" onClick={() => close()} aria-label="HomeFinance home"><img src={logo} alt="HomeFinance" width="36" height="36" /><span>HomeFinance</span></NavLink>
       <fieldset className="finance-person-selector">
         <legend>Household view</legend>
         <div>{[['joint', 'Household'], ['you', names.you], ['spouse', names.spouse]].map(([key, label]) => <button key={key} type="button" data-persona-choice={key} aria-pressed={selectedPersona === key} onClick={() => { if (selectedPersona !== key) setPersona(key); }}>{label}</button>)}</div>
       </fieldset>
-      <nav aria-label="Main navigation" className="calm-main-nav">{groups.map((group) => <div className="finance-nav-group" key={group.name}>
+      <nav aria-label="Main navigation" className="calm-main-nav">{navigation.map((group) => <div className="finance-nav-group" key={group.name}>
         <h2>{group.name}</h2>
         {group.links.map(([to, label, Icon]) => <NavLink viewTransition={supportsSectionMotion()} key={to} to={to} end={to === '/'} onClick={() => close()} className={({ isActive }) => cn('calm-nav-link', isActive && 'active')}><Icon size={17} strokeWidth={1.7} aria-hidden /><span>{label}</span></NavLink>)}
       </div>)}</nav>
