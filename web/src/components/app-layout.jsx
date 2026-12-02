@@ -14,7 +14,12 @@ export function AppLayout() {
     <CalmSidebar onMobileOpenChange={setMobileMenuOpen} />
     <main id="main-content" tabIndex={-1} className="calm-main" inert={mobileMenuOpen || switching}>
       <div style={{ minWidth: 0, maxWidth: 1200, margin: '0 auto' }}>
-        {isBrowserDemo && <p className="mh-notice" style={{ marginBottom: 20 }}>Explore Dom and Abby’s fictional finances. Greyed-out tabs are available in the <a href="https://github.com/IdoCK/HomeFinance/releases/latest/download/HomeFinance.exe">Windows app</a>.</p>}
+        {isBrowserDemo && (
+          <div className="calm-demo-note">
+            <p><strong>Browser demo</strong> <span>Explore Dom and Abby’s fictional household.</span></p>
+            <a href="https://github.com/IdoCK/HomeFinance/releases/latest/download/HomeFinance.exe">Get all features for Windows</a>
+          </div>
+        )}
         <Suspense fallback={<Loading rows={4} />}>
           <div className="fl-page" key={location.pathname}><Outlet /></div>
         </Suspense>

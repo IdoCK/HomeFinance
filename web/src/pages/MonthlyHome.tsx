@@ -4,7 +4,7 @@ import { Count, PeriodFrame, usePeriodData } from "@/components/period-motion";
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, CalendarDays, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronRight, RefreshCw } from 'lucide-react';
 import { usePersona } from '@/lib/persona';
 import { useCurrency } from '@/lib/currency';
 import { apiGet } from '@/lib/api';
@@ -22,24 +22,13 @@ function monthName(month: string) {
   const [year, number] = month.split('-').map(Number);
   return new Date(year, number - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 }
+
 function shiftMonth(month: string, offset: number) {
   const [year, number] = month.split('-').map(Number);
   const date = new Date(year, number - 1 + offset, 1);
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 }
-function MonthTitle({ month, months, change }: { month: string; months: string[]; change: (value: string) => void }) {
-  return <div className="mh-title-picker">
-    <button className="mh-icon-button" aria-label="Previous month" disabled={isBrowserDemo && month === months[0]} onClick={() => change(shiftMonth(month, -1))}><ChevronLeft size={19} /></button>
-    <div className="mh-title-input">
-      <h1>{monthName(month)}</h1><CalendarDays size={18} aria-hidden />
-      <input type="month" aria-label="Selected month" value={month} min={isBrowserDemo ? months[0] : undefined} max={isBrowserDemo ? months.at(-1) : undefined} list="mh-imported-months"
-        onClick={event => { try { event.currentTarget.showPicker?.(); } catch { /* Native keyboard entry remains available. */ } }}
-        onChange={event => change(event.target.value)} />
-      <datalist id="mh-imported-months">{months.map(period => <option key={period} value={period}>{monthLabel(period)}</option>)}</datalist>
-    </div>
-    <button className="mh-icon-button" aria-label="Next month" disabled={isBrowserDemo && month === months.at(-1)} onClick={() => change(shiftMonth(month, 1))}><ChevronRight size={19} /></button>
-  </div>;
-}
+
 export default function MonthlyHome() {
   const { personId, label } = usePersona();
   const { currency } = useCurrency();
@@ -81,19 +70,47 @@ export default function MonthlyHome() {
   const selected = detail?.context === context ? data?.categories.find(category => category.id === detail.id) : undefined;
   const chooseMonth = (next: string) => { if (/^\d{4}-(0[1-9]|1[0-2])$/.test(next)) { if (isBrowserDemo && !data?.months.includes(next)) return; setMonth(next); setDetail(null); } };
   const closeDetail = () => { setDetail(null); requestAnimationFrame(() => trigger.current?.focus()); };
+  const selectedMonth = month ?? data?.month;
+  const previousMonth = selectedMonth && shiftMonth(selectedMonth, -1);
+  const nextMonth = selectedMonth && shiftMonth(selectedMonth, 1);
+  const canNavigateTo = (period: string | undefined) => Boolean(period && (!isBrowserDemo || data?.months.includes(period)));
 
   return <PeriodFrame clock={clock}><div className="monthly-home">
-    <header className="mh-header"><div>{data ? <MonthTitle month={month ?? data.month} months={data.months} change={chooseMonth} /> : <h1>Monthly check-in</h1>}<p><PersonaName>{personId == null ? 'Household' : label}</PersonaName> · Monthly activity · {currency}</p></div>{!isBrowserDemo && <button className="mh-button mh-secondary" disabled={pull.isPending} onClick={() => pull.mutate()}><RefreshCw size={16} aria-hidden />{pull.isPending ? 'Checking sources…' : 'Pull latest'}</button>}</header>
+    <header className="mh-header">
+      <div>
+        <div className="mh-month-nav" role="group" aria-label="Month navigation">
+          <button className="mh-month-arrow" type="button" aria-label="Previous month"
+            disabled={!canNavigateTo(previousMonth)} onClick={() => previousMonth && chooseMonth(previousMonth)}>
+            <ArrowLeft strokeWidth={2.5} aria-hidden="true" />
+          </button>
+          <h1 className="mh-month-title" aria-live="polite">{selectedMonth ? monthName(selectedMonth) : 'Monthly check-in'}</h1>
+          <button className="mh-month-arrow" type="button" aria-label="Next month"
+            disabled={!canNavigateTo(nextMonth)} onClick={() => nextMonth && chooseMonth(nextMonth)}>
+            <ArrowRight strokeWidth={2.5} aria-hidden="true" />
+          </button>
+        </div>
+        <p className="mh-heading-context">
+          <span><PersonaName>{personId == null ? 'Household' : label}</PersonaName> · {currency}</span>
+          {data && <span role="status" className="mh-status">{query.isPlaceholderData ? 'Loading monthly activity…' : data.coverage.status === 'in_progress' ? 'Month in progress · recorded to date' : data.coverage.status === 'empty' ? 'No recorded activity' : 'Recorded history · coverage unverified'}</span>}
+        </p>
+      </div>
+      {!isBrowserDemo && <button className="mh-button mh-secondary" disabled={pull.isPending} onClick={() => pull.mutate()}><RefreshCw size={16} aria-hidden />{pull.isPending ? 'Checking sources…' : 'Pull latest'}</button>}
+    </header>
     {pull.isError && <p className="mh-notice" role="alert">The source check couldn’t finish. Your recorded information is still here. {!isBrowserDemo && <Link viewTransition={supportsSectionMotion()} to="/sources">Review source status</Link>}.</p>}
     {pull.isSuccess && <p className="mh-notice" role="status">{sourceResults?.running ? 'Another source check is already running. ' : failedSources.length ? `${failedSources.map(source => source.name).join(', ')} could not finish updating. Previously recorded data is retained. ` : 'Source check complete. '} {!isBrowserDemo && <Link viewTransition={supportsSectionMotion()} to="/sources">See individual source results and last successful refresh dates</Link>}.</p>}
     {query.isPending && <p role="status" className="mh-panel">Loading your monthly activity…</p>}
     {query.isError && <div className="mh-panel" role="alert"><p>Your monthly information couldn’t load.</p><button className="mh-button" onClick={() => query.refetch()}>Try again</button></div>}
     {data && <>
-      <section className="mh-month-heading" aria-label="Selected financial context"><div><span role="status" className="mh-status">{query.isPlaceholderData && month ? `Loading ${monthName(month)}…` : data.coverage.status === 'in_progress' ? 'Month in progress · recorded to date' : data.coverage.status === 'empty' ? 'No recorded activity' : 'Recorded history · coverage unverified'}</span></div></section>
       <div className="mh-summary" aria-label="Selected month summary">{([
         ['Recorded income', data.summary.income, 'positive'], ['Actual spending', data.summary.spend, 'negative'],
         ['Income minus spending', data.summary.net, data.summary.net == null || data.summary.net === 0 ? '' : data.summary.net > 0 ? 'positive' : 'negative'], ['Monthly spending plan', data.summary.plan, 'plan'],
-      ] as const).map(([title, value, tone]) => <article key={title} className={`mh-summary-cell ${value == null ? '' : tone}`}><h3>{title}</h3><strong>{value == null ? money(null) : <Count value={value} format={money} />}</strong><p>{title === 'Monthly spending plan' ? data.summary.plan == null ? data.plan_status === 'rate_missing' ? 'Plan conversion unavailable' : 'No saved plan for this month' : data.summary.spend == null ? 'Actual activity unavailable' : (data.summary.plan_variance ?? data.summary.remaining_plan ?? 0) < 0 ? <><Count value={-(data.summary.plan_variance ?? data.summary.remaining_plan ?? 0)} format={money} /> above plan</> : <>{data.summary.remaining_plan == null ? money(null) : <Count value={data.summary.remaining_plan} format={money} />} remaining</>  : title === 'Actual spending' ? 'Purchases minus refunds' : title === 'Income minus spending' ? 'Transaction net · not an account balance' : data.month === data.current_month ? 'Recorded to date' : 'Recorded in this month'}</p></article>)}</div>
+      ] as const).map(([title, value, tone]) => (
+        <article key={title} className={`mh-summary-cell ${value == null ? '' : tone}`}>
+          <h3>{title}</h3>
+          <strong className={value == null ? 'mh-unavailable' : undefined}>{value == null ? money(null) : <Count value={value} format={money} />}</strong>
+          <p>{title === 'Monthly spending plan' ? data.summary.plan == null ? data.plan_status === 'rate_missing' ? 'Plan conversion unavailable' : 'No saved plan for this month' : data.summary.spend == null ? 'Actual activity unavailable' : (data.summary.plan_variance ?? data.summary.remaining_plan ?? 0) < 0 ? <><Count value={-(data.summary.plan_variance ?? data.summary.remaining_plan ?? 0)} format={money} /> above plan</> : <>{data.summary.remaining_plan == null ? money(null) : <Count value={data.summary.remaining_plan} format={money} />} remaining</> : title === 'Actual spending' ? 'Purchases minus refunds' : title === 'Income minus spending' ? 'Transaction net · not an account balance' : data.month === data.current_month ? 'Recorded to date' : 'Recorded in this month'}</p>
+        </article>
+      ))}</div>
       {data.summary.plan != null && <p className="mh-note">Category budgets plus recurring bills outside those budgets. {!isBrowserDemo && <Link viewTransition={supportsSectionMotion()} to="/plan">View plan →</Link>}</p>}
       {!isBrowserDemo && !hasAnalyticalData && <div className="mh-empty-start"><div><h2>Start with your recorded activity</h2><p>Import a statement to see monthly comparisons and category detail. Files stay under your review before they become part of the ledger.</p></div>{!isBrowserDemo && <Link viewTransition={supportsSectionMotion()} className="mh-button" to="/import">Import statements</Link>}</div>}
       <div className="mh-coverage"><p>{data.coverage.status === 'empty' ? <>No recorded activity for this month and scope. {!isBrowserDemo && <Link viewTransition={supportsSectionMotion()} to="/import">Import statements</Link>} or choose another month or person.</> : <><Count value={data.coverage.transaction_count} /> counted rows · recorded dates {data.coverage.first_transaction}–{data.coverage.last_transaction}. {data.coverage.note}</>}</p>{(data.coverage.missing_rates > 0 || data.display_rate_missing) && <p role="status">{data.coverage.missing_rates > 0 ? `${data.coverage.missing_rates} counted rows need conversion rates. ` : ''}{data.display_rate_missing ? `The ${currency} display rate is unavailable. ` : ''}Affected totals remain unavailable. {!isBrowserDemo && <Link viewTransition={supportsSectionMotion()} to="/settings">Review exchange rates</Link>}.</p>}</div>
@@ -126,7 +143,7 @@ function CategoryDetail({ category, color, data, scope, money, close }: { catego
     (b.spend ?? -Infinity) - (a.spend ?? -Infinity) || a.name.localeCompare(b.name));
   return <section className="mh-detail" aria-labelledby="mh-detail-title">
     <button className="mh-button mh-secondary" onClick={close}><ArrowLeft size={16} aria-hidden />Back to categories</button>
-    <h3 id="mh-detail-title" tabIndex={-1} ref={heading}>{category.name} · {monthName(data.month)}</h3>
+    <h3 id="mh-detail-title" tabIndex={-1} ref={heading}>{category.name}</h3>
     <p className="mh-note">{scope} · {data.display_currency} · net spending {money(category.spend)}</p>
     <div className="mh-detail-grid">
       <div><h4>Recent category values</h4><CategoryHistory category={category} color={color} money={money} />

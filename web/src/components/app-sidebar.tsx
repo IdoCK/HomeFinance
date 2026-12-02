@@ -6,6 +6,7 @@ import {
 import { usePersona, type PersonaKey } from "@/lib/persona";
 import { useTheme } from "@/lib/theme";
 import { useCurrency, type Currency } from "@/lib/currency";
+import { BrandLockup } from "@/components/brand-lockup";
 
 type NavItem = { to: string; label: string; Icon: LucideIcon; important?: boolean };
 
@@ -53,9 +54,8 @@ export function AppSidebar() {
       }}
     >
       {/* Brand */}
-      <div style={{ display: "flex", alignItems: "center", gap: 9, fontWeight: 800, fontSize: 16, letterSpacing: "-0.02em", padding: "2px 6px 14px" }}>
-        <img src="/homefinancelogo.png" alt="HomeFinance" width={24} height={24} style={{ display: "block", objectFit: "contain" }} />
-        HomeFinance
+      <div style={{ padding: "2px 6px 14px" }}>
+        <BrandLockup />
       </div>
 
       {/* Persona segmented switch */}

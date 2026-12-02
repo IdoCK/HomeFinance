@@ -17,7 +17,7 @@ test('every supported tool is directly discoverable and person selection stays v
     const link = screen.getByRole('link', { name: label, exact: true });
     expect(link.closest('details')).toBeNull();
   }
-  expect(screen.getByRole('img', { name: 'HomeFinance' })).toHaveAttribute('src', '/homefinancelogo.png');
+  expect(screen.getAllByRole('img', { name: 'HomeFinance' }).every(mark => mark.classList.contains('hf-brand'))).toBe(true);
   expect(screen.getByRole('button', { name: 'Household', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await userEvent.click(screen.getByRole('button', { name: 'Ada', exact: true }));
   expect(selectPersona).toHaveBeenCalledWith('you');

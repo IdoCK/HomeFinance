@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -25,9 +25,10 @@ beforeEach(() => { vi.clearAllMocks(); mocks.personId = undefined; mocks.home.mo
 
 test('empty historical month shows unavailable actuals and no invented plan without current cash panels', async () => {
   show();
-  expect(await screen.findByRole('heading', { name: 'February 2020' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { level: 1, name: 'February 2020' })).toBeInTheDocument();
   expect(screen.getByText(/no recorded activity for this month/i)).toBeInTheDocument();
   expect(screen.getByText(/no saved plan for this month/i)).toBeInTheDocument();
+  expect(screen.queryByRole('meter')).not.toBeInTheDocument();
   expect(screen.queryByRole('table', { name: /exact monthly values/i })).not.toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: 'Where the spending went' })).not.toBeInTheDocument();
   expect(screen.queryByText(/current cash context/i)).toBeNull();
@@ -35,12 +36,22 @@ test('empty historical month shows unavailable actuals and no invented plan with
   expect(screen.getByRole('link', { name: 'Trends' })).toHaveAttribute('href', '/trends');
 });
 
-test('month selection requests chosen empty month and remains explicit when revisiting', async () => {
-  mocks.home.mockImplementation(({ month }) => Promise.resolve({ ...blank(), month: month ?? '2020-02' }));
+test('month title and arrows move between consecutive months across a year boundary', async () => {
+  mocks.home.mockImplementation(({ month }) => Promise.resolve({ ...blank(), month: month ?? '2020-01' }));
   show();
-  const input = await screen.findByLabelText('Selected month');
-  fireEvent.change(input, { target: { value: '2020-01' } });
+  const title = await screen.findByRole('heading', { level: 1, name: 'January 2020' });
+  const previous = screen.getByRole('button', { name: 'Previous month' });
+  const next = screen.getByRole('button', { name: 'Next month' });
+
+  await userEvent.click(previous);
+  expect(title).toHaveTextContent('December 2019');
+  await waitFor(() => expect(mocks.home).toHaveBeenLastCalledWith({ month: '2019-12', display: 'USD', personId: undefined }));
+
+  await userEvent.click(next);
+  expect(title).toHaveTextContent('January 2020');
   await waitFor(() => expect(mocks.home).toHaveBeenLastCalledWith({ month: '2020-01', display: 'USD', personId: undefined }));
+  expect(screen.getByRole('button', { name: 'Previous month' })).toBe(previous);
+  expect(screen.getByRole('button', { name: 'Next month' })).toBe(next);
 });
 
 test('signed category drill shows merchants without source rows and restores initiating focus', async () => {
@@ -51,7 +62,7 @@ test('signed category drill shows merchants without source rows and restores ini
   show();
   const trigger = await screen.findByRole('button', { name: /explore shopping/i });
   await userEvent.click(trigger);
-  expect(screen.getByRole('heading', { name: 'Shopping · February 2020' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: /^Shopping$/ })).toBeInTheDocument();
   expect(screen.queryByText('Store refund')).toBeNull();
   expect(screen.getByText('Store')).toBeInTheDocument();
   const pullButton = screen.getByRole('button', { name: 'Pull latest' });
@@ -66,7 +77,7 @@ test('read failure offers retry and pull latest refreshes the analytical query',
   mocks.home.mockRejectedValueOnce(new Error('Offline'));
   show();
   await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
-  expect(await screen.findByRole('heading', { name: 'February 2020' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { level: 1, name: 'February 2020' })).toBeInTheDocument();
   const calls = mocks.home.mock.calls.length;
   await userEvent.click(screen.getByRole('button', { name: /pull latest/i }));
   await waitFor(() => expect(mocks.pull).toHaveBeenCalledOnce());

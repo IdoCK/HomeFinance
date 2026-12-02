@@ -13,7 +13,7 @@ function ArrowButton({
     <button
       type="button"
       className={cn(
-        "inline-flex size-7 items-center justify-center rounded-full text-[var(--fl-ink)] transition-colors",
+        "inline-flex size-7 items-center justify-center rounded-lg text-[var(--fl-ink)] transition-colors",
         "hover:bg-[var(--fl-frame)] active:translate-y-px",
         "disabled:pointer-events-none disabled:opacity-35 [&_svg]:size-4",
         className,
@@ -47,7 +47,7 @@ export function Stepper({
   return (
     <div
       className={cn(
-        "inline-flex items-center gap-0.5 rounded-full border border-[var(--fl-line)] bg-[var(--fl-card)] p-0.5",
+        "inline-flex items-center gap-0.5 rounded-lg border border-[var(--fl-line)] bg-[var(--fl-card)] p-0.5",
         className,
       )}
     >

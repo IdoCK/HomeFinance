@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 // arbitrary-value utilities (`bg-[var(--…)]`), which Tailwind emits verbatim and
 // resolve the var chain at runtime, so light-mode pills stay legible in both states.
 const PILL =
-  "finance-pill inline-flex items-center gap-1.5 rounded-full border border-[var(--fl-line)] bg-[var(--fl-card)] px-3 py-1.5 " +
+  "finance-pill inline-flex items-center gap-1.5 rounded-lg border border-[var(--fl-line)] bg-[var(--fl-card)] px-3 py-1.5 " +
   "text-xs font-semibold text-[var(--fl-muted)] disabled:opacity-40 disabled:pointer-events-none";
 
 type PillProps<E extends React.ElementType> = {
@@ -17,7 +17,7 @@ type PillProps<E extends React.ElementType> = {
   active?: boolean;
 } & Omit<React.ComponentPropsWithoutRef<E>, "as">;
 
-/** Rounded control used for the month stepper, filter selects, compare/
+/** Compact control used for the month stepper, filter selects, compare/
  *  granularity toggles. Polymorphic via `as` (button by default). */
 export function Pill<E extends React.ElementType = "button">({
   as,

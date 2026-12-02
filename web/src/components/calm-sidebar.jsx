@@ -7,6 +7,7 @@ import { useCurrency } from '@/lib/currency';
 import { useTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 import { browserDemoRoutes, isBrowserDemo } from '@/lib/browser-demo';
+import { BrandLockup } from '@/components/brand-lockup';
 
 const groups = [
   { name: 'Review', links: [['/', 'Home', House], ['/analysis', 'Analysis', BarChart3], ['/trends', 'Trends', ChartLine], ['/transactions', 'Transactions', List]] },
@@ -14,7 +15,6 @@ const groups = [
   { name: 'Wealth', links: [['/networth', 'Net worth', Landmark], ['/security', 'Financial Security', ShieldCheck]] },
   { name: 'Tools', links: [['/sources', 'Sources', Layers], ['/import', 'Import statements', Upload], ['/studio', 'Studio', ChartLine], ['/insights', 'AI insights', Sparkles], ['/settings', 'Settings', Settings], ['/guide', 'Guide', BookOpen]] },
 ];
-const logo = `${import.meta.env.BASE_URL}homefinancelogo.png`;
 export function CalmSidebar({ onMobileOpenChange }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef(null);
@@ -41,11 +41,11 @@ export function CalmSidebar({ onMobileOpenChange }) {
   const { theme, toggle } = useTheme();
   return <>
     <div className="calm-mobile-header">
-      <span><img src={logo} alt="" width="32" height="32" />HomeFinance</span>
+      <NavLink viewTransition={supportsSectionMotion()} to="/" tabIndex={open ? -1 : undefined} onClick={() => close()} aria-label="HomeFinance home"><BrandLockup /></NavLink>
       <button ref={trigger} onKeyDown={(event) => { if (open && event.key === 'Tab' && event.shiftKey) { event.preventDefault(); lastControl.current?.focus(); } }} aria-label={open ? 'Close navigation' : 'Open navigation'} aria-expanded={open} aria-controls="calm-navigation" onClick={() => { const next = !open; setOpen(next); onMobileOpenChange(next && Boolean(window.matchMedia?.('(max-width: 640px)').matches)); }}>{open ? <X aria-hidden /> : <Menu aria-hidden />}</button>
     </div>
     <aside id="calm-navigation" className={cn('calm-sidebar', open && 'is-open')}>
-      <NavLink viewTransition={supportsSectionMotion()} className="calm-brand" to="/" onClick={() => close()} aria-label="HomeFinance home"><img src={logo} alt="HomeFinance" width="36" height="36" /><span>HomeFinance</span></NavLink>
+      <NavLink viewTransition={supportsSectionMotion()} className="calm-brand" to="/" onClick={() => close()} aria-label="HomeFinance home"><BrandLockup /></NavLink>
       <fieldset className="finance-person-selector">
         <legend>Household view</legend>
         <div>{[['joint', 'Household'], ['you', names.you], ['spouse', names.spouse]].map(([key, label]) => <button key={key} type="button" data-persona-choice={key} aria-pressed={selectedPersona === key} onClick={() => { if (selectedPersona !== key) setPersona(key); }}>{label}</button>)}</div>
