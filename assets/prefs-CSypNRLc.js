@@ -1,0 +1,1 @@
+var e=`homefinance.assumed_annual_return`,t=.07;function n(){try{let n=Number(localStorage.getItem(e));return Number.isFinite(n)&&n>0?n:t}catch{return t}}function r(t){try{localStorage.setItem(e,String(t))}catch{}}export{r as n,n as t};

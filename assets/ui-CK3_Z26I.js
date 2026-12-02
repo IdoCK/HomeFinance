@@ -1,0 +1,1 @@
+var e={border:`1px solid var(--fl-line)`,borderRadius:999,padding:`6px 12px`,fontSize:13,background:`transparent`,color:`var(--fl-ink)`};export{e as t};
