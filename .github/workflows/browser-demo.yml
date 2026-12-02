@@ -3,19 +3,20 @@ name: Browser demo
 on:
   pull_request:
     branches: [main]
-  push:
-    branches: [main]
+  repository_dispatch:
+    types: [refresh-browser-demo]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: browser-demo-${{ github.ref }}
+  group: browser-demo-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
   cancel-in-progress: true
 
 jobs:
-  build:
+  test:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -39,13 +40,28 @@ jobs:
         run: |
           python -m playwright install --with-deps chromium
           python scripts/smoke_browser_demo.py work/pages
-      - if: github.event_name != 'pull_request'
-        uses: actions/upload-pages-artifact@v3
+
+  upload:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
         with:
-          path: work/pages/HomeFinance
+          ref: refs/heads/browser-demo
+          path: site
+          persist-credentials: false
+      - name: Verify deployment files
+        run: |
+          test -s site/index.html
+          test -s site/version.json
+          test -s site/demo-data/people.json
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
 
   deploy:
-    needs: build
+    needs: upload
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
