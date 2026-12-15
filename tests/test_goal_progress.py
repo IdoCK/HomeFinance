@@ -20,11 +20,6 @@ def _months_from_today(n: int) -> str:
     return date(year, month, day).isoformat()
 
 
-def _this_month() -> str:
-    """ISO date in the current month (today)."""
-    return date.today().isoformat()
-
-
 def _last_month() -> str:
     """ISO date one month in the past."""
     return _months_from_today(-1)
@@ -47,7 +42,7 @@ def _goal(target=10000, saved=2000, target_date=None, horizon="short"):
 
 
 # ===========================================================================
-# (a) Overdue: months_left == 0 and goal unmet → status = "overdue"
+# (a) Overdue: deadline has passed and goal unmet → status = "overdue"
 # ===========================================================================
 
 class TestOverdue:
@@ -57,11 +52,24 @@ class TestOverdue:
         result = goal_progress([g])[0]
         assert result["status"] == "overdue"
 
-    def test_current_month_target_date_unmet_returns_overdue(self):
-        """Deadline THIS month (months_left == 0) and unmet → overdue."""
-        g = _goal(target=10000, saved=2000, target_date=_this_month())
-        result = goal_progress([g])[0]
-        assert result["status"] == "overdue"
+    @pytest.mark.parametrize("day", [14, 31])
+    def test_final_month_keeps_the_deadline_day_available(self, day, monkeypatch):
+        from modules import analytics
+
+        class Clock(date):
+            @classmethod
+            def today(cls):
+                return cls(2026, 12, 14)
+
+        monkeypatch.setattr(analytics, "date", Clock)
+        goal = _goal(target_date=date(2026, 12, day).isoformat(), horizon="long")
+        result = goal_progress([goal], actual_monthly_savings=12000)[0]
+        assert result["monthly_needed"] == 8000
+        assert result["status"] is None
+        goal["target_date"] = "2026-12-13"
+        late = goal_progress([goal])[0]
+        assert late["status"] == "overdue"
+        assert late["monthly_needed"] is None
 
     def test_overdue_not_silently_remaining(self):
         """Regression: the old bug set monthly_needed = remaining. Now status is flagged."""

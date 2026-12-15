@@ -71,5 +71,19 @@ test("removing a goal calls deleteGoal", async () => {
   await waitFor(() => expect(screen.getByText("Emergency fund")).toBeInTheDocument());
   const remove = screen.getAllByRole("button", { name: /remove/i });
   await userEvent.click(remove[0]);
+  expect(deleteGoal).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByText("Keep goal"));
+  expect(deleteGoal).not.toHaveBeenCalled();
+  await userEvent.click(remove[0]);
+  await userEvent.click(screen.getByText("Confirm removal"));
   expect(deleteGoal).toHaveBeenCalledWith(1);
+});
+
+test("clearing a saved amount does not erase progress", async () => {
+  render(<Goals />);
+  const input = await screen.findByDisplayValue("2500");
+  await userEvent.clear(input);
+  await userEvent.tab();
+  expect(updateGoalSaved).not.toHaveBeenCalled();
+  expect(input).toHaveValue(2500);
 });

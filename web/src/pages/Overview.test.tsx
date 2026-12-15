@@ -47,8 +47,8 @@ test("renders headline numbers and category breakdown", async () => {
   expect(screen.getByTestId("spend")).toHaveTextContent("$2,400.00");
   expect(screen.getByText("52%")).toBeInTheDocument();
   expect(screen.getAllByText("Housing").length).toBeGreaterThan(0);
-  // Safe-to-spend hero leads the page with the present-month answer.
-  expect(screen.getByTestId("safe-to-spend")).toHaveTextContent("$4,685.00");
+  expect(screen.queryByTestId("safe-to-spend")).toBeNull();
+  expect(screen.getByRole("button", { name: "Previous month" })).toBeEnabled();
   // The "This month" spend bar splits committed vs discretionary.
   expect(screen.getByText("Recurring spending")).toBeInTheDocument();
   expect(screen.getByText("Other spending")).toBeInTheDocument();
@@ -107,13 +107,16 @@ test("shows an uncategorized badge linking to a filtered Transactions view", asy
 });
 
 test("summarizes bills still due this month when any are pending", async () => {
-  getOverview.mockResolvedValue({ ...base, bills_due: { count: 3, amount: 250 } });
+  const today = new Date();
+  const month = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
+  getOverview.mockResolvedValue({ ...base, month, months: [month], bills_due: { count: 3, amount: 250 } });
   showTrends();
   await waitFor(() => expect(screen.getByText(/still due this month/i)).toBeInTheDocument());
+  expect(screen.getByTestId("safe-to-spend")).toHaveTextContent("$4,685.00");
   expect(screen.getByText(/3 bills/i)).toBeInTheDocument();
 });
 
-test("savings-rate card shows the FIRE benchmark line and a verdict", async () => {
+test("savings rate identifies the period of the latest complete average", async () => {
   getOverview.mockResolvedValue({
     ...base,
     series: [
@@ -125,8 +128,8 @@ test("savings-rate card shows the FIRE benchmark line and a verdict", async () =
   showTrends();
   // The verdict and the chart's accessible benchmark description both render
   // outside Recharts' (jsdom-empty) plot area.
-  await waitFor(() => expect(screen.getByText(/FIRE pace/i)).toBeInTheDocument());
-  expect(screen.getByText(/against 20% and 50%/i)).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByText(/Three-month average through 2026-05 · 51%/i)).toBeInTheDocument());
+  expect(screen.getByText(/Average savings rate over three consecutive complete months/i)).toBeInTheDocument();
 });
 
 test("AI insights card leads with an insight, not a duplicate net", async () => {
@@ -194,4 +197,15 @@ test("renders spending alert chips", async () => {
   const alerts = within(screen.getByLabelText("Spending alerts"));
   expect(alerts.getByText("Eating out")).toBeInTheDocument();
   expect(alerts.getByText(/150% vs usual/)).toBeInTheDocument();
+});
+
+test("partial or missing rates are not averaged as zero", async () => {
+  getOverview.mockResolvedValue({ ...base, series: [
+    { ...base, month: "2026-03", savings_rate: null },
+    { ...base, month: "2026-04" },
+    { ...base, month: "2026-05" },
+    { ...base, month: "2026-06", complete: false },
+  ] });
+  showTrends();
+  expect(await screen.findByText(/Averages need three consecutive/i)).toBeInTheDocument();
 });

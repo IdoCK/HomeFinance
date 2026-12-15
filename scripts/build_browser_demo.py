@@ -48,6 +48,7 @@ def build(output):
                         overview['default'] = get('/overview', **scope)
                         write(f'{person or "household"}-{display}', {
                             'home': home, 'overview': overview, 'transactions': transactions,
+                            'categoryHistory': get('/home/category-history', **scope),
                             'categoryTrend': get('/analysis/category-trend', **scope),
                         })
     finally:

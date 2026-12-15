@@ -37,32 +37,69 @@ export function CalmSidebar({ onMobileOpenChange }) {
     return () => document.removeEventListener('keydown', escape);
   }, [open, close]);
   const { persona, selectedPersona = persona, setPersona, names } = usePersona();
+  const [direction, setDirection] = useState('right');
+  const choices = [['joint', 'Household'], ['you', names.you], ['spouse', names.spouse]];
+  const choose = (button, index) => {
+    const key = choices[index][0];
+    if (selectedPersona === key) return;
+    const rail = button.parentElement;
+    let movingRight = index > choices.findIndex(([id]) => id === selectedPersona);
+    // When retargeting mid-stretch, the thumb can still be on the other
+    // side of the new destination. Use its live center in that case.
+    if (rail.getAnimations?.({ subtree: true }).length) {
+      const thumb = getComputedStyle(rail, '::before');
+      movingRight = button.offsetLeft + button.offsetWidth / 2 >
+        parseFloat(thumb.left) + parseFloat(thumb.width) / 2;
+    }
+    setDirection(movingRight ? 'right' : 'left');
+    setPersona(key);
+  };
+  const moveSelection = (event, index) => {
+    const offsets = { ArrowLeft: -1, ArrowRight: 1, Home: -index, End: choices.length - 1 - index };
+    if (!Object.hasOwn(offsets, event.key)) return;
+    event.preventDefault();
+    const next = (index + offsets[event.key] + choices.length) % choices.length;
+    const target = event.currentTarget.parentElement.querySelectorAll('button')[next];
+    target.focus({ preventScroll: true });
+    target.click();
+  };
   const { currency, setCurrency } = useCurrency();
   const { theme, toggle } = useTheme();
   return <>
-    <div className="calm-mobile-header">
+    <div className="calm-mobile-header" data-menu-persona={selectedPersona}>
       <NavLink viewTransition={supportsSectionMotion()} to="/" tabIndex={open ? -1 : undefined} onClick={() => close()} aria-label="HomeFinance home"><BrandLockup /></NavLink>
       <button ref={trigger} onKeyDown={(event) => { if (open && event.key === 'Tab' && event.shiftKey) { event.preventDefault(); lastControl.current?.focus(); } }} aria-label={open ? 'Close navigation' : 'Open navigation'} aria-expanded={open} aria-controls="calm-navigation" onClick={() => { const next = !open; setOpen(next); onMobileOpenChange(next && Boolean(window.matchMedia?.('(max-width: 640px)').matches)); }}>{open ? <X aria-hidden /> : <Menu aria-hidden />}</button>
     </div>
-    <aside id="calm-navigation" className={cn('calm-sidebar', open && 'is-open')}>
+    <aside id="calm-navigation" data-menu-persona={selectedPersona} className={cn('calm-sidebar', open && 'is-open')}>
       <NavLink viewTransition={supportsSectionMotion()} className="calm-brand" to="/" onClick={() => close()} aria-label="HomeFinance home"><BrandLockup /></NavLink>
       <fieldset className="finance-person-selector">
-        <legend>Household view</legend>
-        <div>{[['joint', 'Household'], ['you', names.you], ['spouse', names.spouse]].map(([key, label]) => <button key={key} type="button" data-persona-choice={key} aria-pressed={selectedPersona === key} onClick={() => { if (selectedPersona !== key) setPersona(key); }}>{label}</button>)}</div>
+        <legend className="sr-only">Household view</legend>
+        <div className="persona-rail" data-direction={direction}>
+          {choices.map(([key, label], index) => (
+            <button key={key} type="button" data-persona-choice={key} title={label}
+              aria-pressed={selectedPersona === key}
+              onKeyDown={event => moveSelection(event, index)}
+              onClick={event => choose(event.currentTarget, index)}>
+              {label}
+            </button>
+          ))}
+        </div>
       </fieldset>
-      <nav aria-label="Main navigation" className="calm-main-nav">{groups.map((group) => <div className="finance-nav-group" key={group.name}>
-        <h2>{group.name}</h2>
-        {group.links.map(([to, label, Icon]) => {
-          const content = <><Icon size={17} strokeWidth={1.7} aria-hidden /><span>{label}</span></>;
-          if (isBrowserDemo && !browserDemoRoutes.has(to)) {
-            return <span key={to} role="link" aria-disabled="true" className="calm-nav-link" title="Available in the Windows app">{content}</span>;
-          }
-          return <NavLink viewTransition={supportsSectionMotion()} key={to} to={to} end={to === '/'} onClick={() => close()} className={({ isActive }) => cn('calm-nav-link', isActive && 'active')}>{content}</NavLink>;
-        })}
-      </div>)}</nav>
-      <div className="calm-sidebar-bottom">
-        <label>Display currency<select aria-label="Display currency" value={currency} onChange={(e) => setCurrency(e.target.value)}><option value="USD">USD · $</option><option value="ILS">ILS · ₪</option></select></label>
-        <button ref={lastControl} onKeyDown={(event) => { if (open && event.key === 'Tab' && !event.shiftKey) { event.preventDefault(); trigger.current?.focus(); } }} className="calm-theme-toggle" onClick={toggle}>{theme === 'dark' ? <Sun size={16} aria-hidden /> : <Moon size={16} aria-hidden />}{theme === 'dark' ? 'Light appearance' : 'Dark appearance'}</button>
+      <div className="calm-sidebar-scroll">
+        <nav aria-label="Main navigation" className="calm-main-nav">{groups.map((group) => <div className="finance-nav-group" key={group.name}>
+          <h2>{group.name}</h2>
+          {group.links.map(([to, label, Icon]) => {
+            const content = <><Icon size={17} strokeWidth={1.7} aria-hidden /><span>{label}</span></>;
+            if (isBrowserDemo && !browserDemoRoutes.has(to)) {
+              return <span key={to} role="link" aria-disabled="true" className="calm-nav-link" title="Available in the Windows app">{content}</span>;
+            }
+            return <NavLink viewTransition={supportsSectionMotion()} key={to} to={to} end={to === '/'} onClick={() => close()} className={({ isActive }) => cn('calm-nav-link', isActive && 'active')}>{content}</NavLink>;
+          })}
+        </div>)}</nav>
+        <div className="calm-sidebar-bottom">
+          <label>Display currency<select aria-label="Display currency" value={currency} onChange={(e) => setCurrency(e.target.value)}><option value="USD">USD · $</option><option value="ILS">ILS · ₪</option></select></label>
+          <button ref={lastControl} onKeyDown={(event) => { if (open && event.key === 'Tab' && !event.shiftKey) { event.preventDefault(); trigger.current?.focus(); } }} className="calm-theme-toggle" onClick={toggle}>{theme === 'dark' ? <Sun size={16} aria-hidden /> : <Moon size={16} aria-hidden />}{theme === 'dark' ? 'Light appearance' : 'Dark appearance'}</button>
+        </div>
       </div>
     </aside>
   </>;

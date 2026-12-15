@@ -1,7 +1,8 @@
 def test_goals_returns_progress(client, people):
+    from datetime import date, timedelta
     from modules import database as db
     you = people[0]["id"]
-    db.add_goal(you, "Emergency fund", 10000.0, 2500.0, "2026-12-31", "short", "")
+    db.add_goal(you, "Emergency fund", 10000.0, 2500.0, (date.today() + timedelta(days=60)).isoformat(), "short", "")
 
     r = client.get("/api/goals", params={"person_id": you})
     assert r.status_code == 200

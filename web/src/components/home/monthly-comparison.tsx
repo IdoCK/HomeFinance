@@ -18,9 +18,9 @@ export function MonthlyComparison({ series, currency, money, selectedMonth, onSe
         <Tooltip content={<LedgerTooltip valueFormat={money} />} />
         <Bar name="Recorded income" dataKey="income" fill="var(--pos)" radius={[3, 3, 0, 0]} {...chartMotion} animationMatchBy={matchMonth}>{series.map(point => <Cell className={(point.income ?? 0) < 0 ? "reverse" : undefined} key={point.month} stroke={point.month === selectedMonth ? 'var(--fl-ink)' : undefined} strokeWidth={point.month === selectedMonth ? 2 : 0} />)}</Bar>
         <Bar name="Actual spending" dataKey="spend" fill="var(--neg)" radius={[3, 3, 0, 0]} {...chartMotion} animationMatchBy={matchMonth}>{series.map(point => <Cell className={(point.spend ?? 0) < 0 ? "reverse" : undefined} key={point.month} stroke={point.month === selectedMonth ? 'var(--fl-ink)' : undefined} strokeWidth={point.month === selectedMonth ? 2 : 0} />)}</Bar>
-        <Line name="Monthly plan" dataKey="plan" stroke="var(--mh-plan)" strokeWidth={3} strokeDasharray="5 4" connectNulls={false} dot={{ r: 5 }} {...chartMotion} animationMatchBy={matchMonth} />
+        <Line name="Monthly plan" dataKey="plan" stroke="var(--mh-plan)" strokeWidth={3} strokeDasharray="5 4" connectNulls={false} dot={{ r: 5, stroke: "var(--fl-ink)", strokeWidth: 1.5, fill: "var(--mh-plan)" }} {...chartMotion} animationMatchBy={matchMonth} />
       </ComposedChart>
     </ResponsiveContainer>
-    <div className="mh-legend" aria-label="Chart legend"><span><i style={{ background: 'var(--pos)' }} />Recorded income</span><span><i style={{ background: 'var(--neg)' }} />Actual spending</span><span><i className="mh-plan-key" />Monthly plan · only when available</span></div>
+    <div className="mh-legend" aria-label="Chart legend"><span><i style={{ background: 'var(--pos)' }} />Recorded income</span><span><i style={{ background: 'var(--neg)' }} />Actual spending</span>{series.some(point => point.plan != null) && <span><i className="mh-plan-key" />Monthly plan</span>}</div>
   </div>;
 }

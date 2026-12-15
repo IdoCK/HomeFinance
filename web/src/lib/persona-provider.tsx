@@ -1,39 +1,11 @@
 import { flushSync } from "react-dom";
 import { allowsMotion, createClock, PersonaClock } from "@/components/period-motion";
 import { collectPersonaReads } from "./persona-reads";
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { getPeople, type Person } from "./api";
 import { PERSONA_NAMES, resolvePersonaPerson } from './persona-identity';
 import { isBrowserDemo } from './browser-demo';
-
-export type PersonaKey = "you" | "spouse" | "joint";
-
-type PersonaCtx = {
-  persona: PersonaKey;
-  selectedPersona?: PersonaKey;
-  switching?: boolean;
-  setPersona: (p: PersonaKey) => void;
-  personId?: number;
-  people: Person[];
-  label: string;
-  /** Display name for each single-person persona (sidebar tabs, headers). */
-  names: { you: string; spouse: string };
-};
-
-const Ctx = createContext<PersonaCtx | null>(null);
-
-export function personaFill(persona: PersonaKey): string {
-  return persona === "spouse" ? "var(--persona-spouse)"
-    : persona === "joint" ? "var(--persona-joint)"
-    : "var(--persona-you)";
-}
-
-export function personaSolid(persona: PersonaKey): string {
-  return persona === "spouse" ? "var(--persona-spouse)"
-    : persona === "joint" ? "var(--persona-joint-solid)"
-    : "var(--persona-you)";
-}
-
+import { PersonaContext, personaFill, personaSolid, type PersonaKey } from "./persona-context";
 
 export function PersonaProvider({ children }: { children: React.ReactNode }) {
   const [people, setPeople] = useState<Person[]>([]);
@@ -80,6 +52,16 @@ export function PersonaProvider({ children }: { children: React.ReactNode }) {
     root.dataset.personaSwitch = "out";
     await animate(0, 145);
     if (signal.aborted) return;
+    // A document-wide snapshot freezes painting while the ledger loads. Let
+    // both edges of the rail settle first, including interrupted switches.
+    const canTransition = typeof document.startViewTransition === "function";
+    if (canTransition) {
+      const rail = document.querySelector(".persona-rail");
+      const motion = rail?.getAnimations?.({ subtree: true }).filter(animation =>
+        animation instanceof CSSTransition && ["left", "right"].includes(animation.transitionProperty));
+      if (motion?.length) await Promise.allSettled(motion.map(animation => animation.finished));
+      if (signal.aborted) return;
+    }
     const { reads, end } = collectPersonaReads();
     const swap = async () => {
       if (signal.aborted) return;
@@ -90,7 +72,7 @@ export function PersonaProvider({ children }: { children: React.ReactNode }) {
     try {
       // Keep the existing content geometry painted while scoped queries resolve.
       // Only data animates. The page and sidebar do not crossfade.
-      if (document.startViewTransition) {
+      if (canTransition) {
         const hold = document.startViewTransition(swap);
         transition.current = hold;
         await hold.updateCallbackDone;
@@ -143,11 +125,5 @@ export function PersonaProvider({ children }: { children: React.ReactNode }) {
     () => ({ persona, selectedPersona, switching, setPersona, personId, people, label, names }),
     [persona, selectedPersona, switching, setPersona, personId, people, label, names],
   );
-  return <Ctx.Provider value={value}><PersonaClock.Provider value={clock}>{children}</PersonaClock.Provider></Ctx.Provider>;
-}
-
-export function usePersona(): PersonaCtx {
-  const v = useContext(Ctx);
-  if (!v) throw new Error("usePersona must be used within <PersonaProvider>");
-  return v;
+  return <PersonaContext.Provider value={value}><PersonaClock.Provider value={clock}>{children}</PersonaClock.Provider></PersonaContext.Provider>;
 }

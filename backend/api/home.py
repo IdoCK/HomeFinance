@@ -48,6 +48,35 @@ def _category_values(rows, factor):
     return {name: _actuals(items, factor, False)['spend'] for name, items in groups.items()}
 
 
+def _included_rows(raw):
+    return [{**t, 'native_amount': t['amount'], 'native_currency': t.get('currency') or 'USD'}
+            for t in raw if t.get('included', 1) and t.get('date')]
+
+
+@router.get('/category-history')
+def category_history(person_id: Optional[int] = None, display: Literal['USD', 'ILS'] = 'USD'):
+    """Monthly signed amounts, plus comparable partial periods for the current month."""
+    today = date.today()
+    factor, _ = fx.get_display_rate(display)
+    by_month = defaultdict(list)
+    for row in fx.base_txns(_included_rows(db.get_effective_transactions(person_id))):
+        by_month[row['date'][:7]].append(row)
+
+    def amounts(rows):
+        if not rows or not factor or factor < 0 or any(t['amount'] is None for t in rows):
+            return None
+        return _category_values(rows, factor)
+
+    # In the final days of a month, February or a 30-day month can limit
+    # the common cutoff. Only those few distinct windows are needed.
+    cutoffs = range(min(28, today.day), today.day + 1)
+    return {month: {
+        'full': amounts(rows),
+        'through': {day: amounts([t for t in rows if int(t['date'][8:10]) <= day])
+                    for day in cutoffs},
+    } for month, rows in sorted(by_month.items())}
+
+
 def _current_plan(raw, person_id, display, factor, today):
     if factor is None:
         return None, None, 'rate_missing'
@@ -89,8 +118,7 @@ def monthly_home(person_id: Optional[int] = None, month: Optional[str] = None,
     if factor is not None and factor <= 0:
         factor = None
     start_month = _shift(month, -5)
-    window = [{**t, 'native_amount': t['amount'], 'native_currency': t.get('currency') or 'USD'}
-              for t in raw if t.get('included', 1) and start_month <= t['date'][:7] <= month]
+    window = _included_rows(t for t in raw if t.get('date') and start_month <= t['date'][:7] <= month)
     by_month = defaultdict(list)
     for row in fx.base_txns(window):
         by_month[row['date'][:7]].append(row)

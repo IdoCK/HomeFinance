@@ -5,8 +5,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, expect, test, vi } from 'vitest';
 import MonthlyHome from './MonthlyHome';
 
-const mocks = vi.hoisted(() => ({ home: vi.fn(), planning: vi.fn(), pull: vi.fn(), action: vi.fn(), personId: undefined as number | undefined }));
-vi.mock('@/lib/api', () => ({ apiGet: () => mocks.planning().then((plan: { settings: object }) => plan.settings) }));
+const mocks = vi.hoisted(() => ({ home: vi.fn(), history: vi.fn(), planning: vi.fn(), pull: vi.fn(), action: vi.fn(), personId: undefined as number | undefined }));
+vi.mock('@/lib/api', () => ({ apiGet: (path: string) => path === '/home/category-history' ? mocks.history() : mocks.planning().then((plan: { settings: object }) => plan.settings) }));
 vi.mock('@/lib/home-api', () => ({ getMonthlyHome: mocks.home }));
 vi.mock('@/lib/planning-api', () => ({ getPlanning: mocks.planning, pullSources: mocks.pull, actOnInsight: mocks.action }));
 vi.mock('@/lib/persona', () => ({ usePersona: () => ({ personId: mocks.personId, label: mocks.personId ? 'Dom' : 'Household' }) }));
@@ -99,4 +99,47 @@ test('simplified Home keeps monthly charts and puts optional context behind disc
   expect(toggle.closest('details')).not.toHaveAttribute('open');
   await userEvent.click(toggle);
   expect(screen.getByText(/both months need recorded amounts/i)).toBeVisible();
+});
+
+test('manual sources are not reported as failed refreshes', async () => {
+  mocks.pull.mockResolvedValue({ results: [{ name: 'Cash', status: 'manual' }] });
+  show();
+  await userEvent.click(await screen.findByRole('button', { name: 'Pull latest' }));
+  expect(await screen.findByText(/no automatic sources/i)).toBeVisible();
+  expect(screen.queryByText(/could not finish updating/i)).toBeNull();
+});
+
+test('an overrun keeps its cents and the signed plan variance', async () => {
+  mocks.home.mockResolvedValue({ ...blank(), summary: { income: 1000, spend: 540.7, net: 459.3, plan: 100, remaining_plan: 0, plan_variance: -440.7 } });
+  show();
+  expect((await screen.findByText(/above plan/i))).toHaveTextContent('$440.70 above plan');
+});
+
+test('select all lives inside the comparison picker and still allows individual toggles', async () => {
+  mocks.home.mockResolvedValue({
+    ...blank(), months: ['2019-01', '2020-01', '2020-02', '2020-03'],
+    coverage: { ...blank().coverage, transaction_count: 1 },
+  });
+  mocks.history.mockResolvedValue({
+    '2019-01': { full: { Food: 10 } },
+    '2020-01': { full: { Food: 30 } },
+    '2020-02': { full: { Food: 60 } },
+    '2020-03': { full: { Food: 500 } },
+  });
+  show();
+  const choose = await screen.findByRole('button', { name: 'Choose months' });
+  expect(screen.queryByText('All prior months')).toBeNull();
+  expect(screen.queryByText('Select all')).toBeNull();
+  await userEvent.click(choose);
+  const all = screen.getByRole('button', { name: 'Select all' });
+  await userEvent.click(all);
+  expect(await screen.findByText(/monthly average of 2 prior months/)).toBeVisible();
+  expect(screen.getByText('+$40.00')).toBeVisible();
+  expect(all).toBeDisabled();
+  await userEvent.click(screen.getByRole('button', { name: 'January 2019' }));
+  expect(screen.getByText('+$30.00')).toBeVisible();
+  expect(all).toBeEnabled();
+  await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+  expect(screen.getByRole('button', { name: 'Compare with previous month' })).toHaveAttribute('aria-pressed', 'true');
 });

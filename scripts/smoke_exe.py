@@ -20,6 +20,7 @@ from openpyxl import Workbook
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+MENU_ACCENTS = {'joint': '#364c61', 'you': '#354f8a', 'spouse': '#64497c'}
 
 
 def _fixture_helpers():
@@ -102,15 +103,18 @@ def _browser(base, directory):
         page.on('pageerror', lambda error: errors.append(str(error)))
         page.goto(base, wait_until='networkidle')
         expect(page.get_by_role('heading', name='February 2020', exact=True)).to_be_visible()
-        page.get_by_label('Selected month', exact=True).fill('2018-01')
+        page.get_by_role('button', name='February 2020', exact=True).click()
+        picker = page.get_by_role('dialog', name='Choose month and year')
+        picker.get_by_label('Year', exact=True).select_option('2018')
+        picker.get_by_role('button', name='January 2018', exact=True).click()
         expect(page.get_by_role('heading', name='January 2018', exact=True)).to_be_visible()
-        for label, persona, accent in [('Household', 'joint', '#805b10'),
-                                       ('Legacy B', 'spouse', '#974a37'),
-                                       ('Legacy A', 'you', '#465b91')]:
+        menu = page.locator('#calm-navigation')
+        for label, persona in [('Household', 'joint'), ('Legacy B', 'spouse'), ('Legacy A', 'you')]:
             page.get_by_role('button', name=label, exact=True).click()
             expect(page.locator('html')).to_have_attribute('data-persona', persona)
-            actual = page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--brand-accent').trim()")
-            assert actual == accent, (label, actual)
+            expect(menu).to_have_attribute('data-menu-persona', persona)
+            expect(menu).to_have_css('--brand-accent', MENU_ACCENTS[persona])
+            expect(page.locator('html')).to_have_css('--brand-accent', '#465b91')
         page.wait_for_load_state('networkidle')
         page.evaluate("""()=>{let e=document.createElement('div');e.textContent='ISOLATED EXECUTABLE UPGRADE FIXTURE - EXAMPLE AMOUNTS';e.style.cssText='position:fixed;bottom:0;left:0;right:0;z-index:99999;background:#ffe19a;color:#262329;text-align:center;padding:5px;font:700 12px sans-serif';document.body.append(e)}""")
         page.screenshot(path=str(directory / 'frozen-upgrade-home.png'), full_page=True)
@@ -170,12 +174,17 @@ def run(exe, work_dir, browser_check=False, startup_timeout=180):
             index.raise_for_status()
             assets = re.findall(r'(?:src|href)="(/assets/[^\"]+)"', index.text)
             assert assets, 'Packaged frontend entry/assets missing'
+            styles = []
             for asset in assets:
                 response = client.get(asset)
                 response.raise_for_status()
                 assert response.content
                 if asset.endswith('.css'):
-                    assert '#e2aa93' in response.text and '#e7b83f' in response.text
+                    styles.append(response.text)
+            css = '\n'.join(styles)
+            assert '.persona-rail' in css, 'Packaged frontend is missing the household selector'
+            for persona, accent in MENU_ACCENTS.items():
+                assert accent in css, f'Packaged frontend is missing the {persona} menu accent'
             for path in ['/analysis', '/transactions', '/plan', '/settings', '/homefinancelogo.png', '/api/guide']:
                 response = client.get(path)
                 response.raise_for_status()

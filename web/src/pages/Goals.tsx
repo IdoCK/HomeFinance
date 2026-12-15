@@ -14,7 +14,7 @@ const horizonBadge: React.CSSProperties = {
 const GOAL_STATUS: Record<"ahead" | "on_track" | "behind" | "overdue", { label: string; color: string }> = {
   ahead: { label: "ahead", color: "var(--pos-ink)" },
   on_track: { label: "on track", color: "var(--persona-solid)" },
-  behind: { label: "behind", color: "#B45309" },
+  behind: { label: "behind", color: "var(--brand-accent)" },
   overdue: { label: "overdue", color: "var(--neg-ink)" },
 };
 
@@ -29,10 +29,11 @@ function GoalCard({ g, onSave, onSaveNotes, onRemove }: {
 }) {
   const pct = Math.min(Math.max(g.percent, 0), 100);
   const done = g.percent >= 100;
+  const [confirming, setConfirming] = useState(false);
   return (
-    <section className="frosted-card" style={{ padding: 20, display: "grid", gap: 10 }}>
-      <div style={{ display: "flex", alignItems: "baseline", gap: 12 }}>
-        <span style={{ fontWeight: 700 }}>{g.name}</span>
+    <section className="frosted-card" style={{ padding: 18, display: "grid", gridTemplateColumns: "minmax(0,1fr)", gap: 12, minWidth: 0 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+        <h2 style={{ fontWeight: 700, fontSize: 16, overflowWrap: "anywhere" }}>{g.name}</h2>
         <span style={horizonBadge}>{g.horizon === "long" ? "long-term" : "short-term"}</span>
         {!done && g.status && (
           <span data-testid="goal-status" style={{ ...horizonBadge, color: GOAL_STATUS[g.status].color, borderColor: "currentColor" }}>
@@ -40,28 +41,37 @@ function GoalCard({ g, onSave, onSaveNotes, onRemove }: {
           </span>
         )}
         {g.target_date && <span style={{ color: "var(--fl-muted)", fontSize: 12 }}>by {g.target_date}</span>}
-        <span style={{ marginLeft: "auto", fontVariantNumeric: "tabular-nums" }}>
+        </div>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+        <label style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontVariantNumeric: "tabular-nums" }}>
+          Saved
           <input
             type="number"
             defaultValue={g.saved_amount}
             aria-label={`Saved toward ${g.name}`}
-            onBlur={(e) => onSave(g, e.target.value)}
-            style={{ ...pill, width: 110, padding: "4px 10px", textAlign: "right" }}
+            min={0}
+            step="0.01"
+            onBlur={(e) => {
+              if (!e.target.value || !e.target.validity.valid) e.target.value = String(g.saved_amount);
+              else onSave(g, e.target.value);
+            }}
+            style={{ ...pill, borderRadius: "var(--radius-control)", width: 116, minHeight: 44, padding: "6px 8px", textAlign: "right" }}
           />{" "}
-          <span style={{ color: "var(--fl-muted)" }}>/ <Money value={g.target_amount} /></span>
-        </span>
-        <button
-          onClick={() => onRemove(g)}
-          aria-label={`Remove ${g.name} goal`}
-          style={{ border: "none", background: "none", color: "var(--fl-muted)", cursor: "pointer", fontSize: 16, lineHeight: 1 }}
-        >
-          ✕
-        </button>
+        </label>
+        <span style={{ color: "var(--fl-muted)" }}>of <Money value={g.target_amount} /></span>
+        <button className="calm-button quiet" style={{ marginLeft: "auto" }}
+          onClick={() => setConfirming(!confirming)} aria-expanded={confirming}
+          aria-label={`Remove ${g.name} goal`}>Remove</button>
       </div>
+      {confirming && <div role="group" aria-label="Confirm goal removal" style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+        <span style={{ overflowWrap: "anywhere" }}>Remove {g.name} and its saved progress?</span>
+        <button className="calm-button secondary" onClick={() => setConfirming(false)}>Keep goal</button>
+        <button className="calm-button secondary" style={{ color: "var(--neg-ink)" }} onClick={() => onRemove(g)}>Confirm removal</button>
+      </div>}
       <div style={{ height: 10, borderRadius: 999, background: "var(--fl-line)" }}>
         <div style={{ height: 10, width: `${pct}%`, borderRadius: 999, background: done ? "var(--pos)" : "var(--persona)", transition: "width .4s ease" }} />
       </div>
-      <div style={{ display: "flex", gap: 8, fontSize: 12, color: "var(--fl-muted)" }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, fontSize: 12, color: "var(--fl-muted)" }}>
         <span style={{ fontWeight: 600, color: done ? "var(--pos-ink)" : "var(--persona-solid)" }}>
           {done ? "reached 🎉" : `${Math.round(g.percent)}%`}
         </span>
@@ -77,7 +87,7 @@ function GoalCard({ g, onSave, onSaveNotes, onRemove }: {
         placeholder="Add a note…"
         aria-label={`Notes for ${g.name}`}
         onBlur={(e) => onSaveNotes(g, e.target.value)}
-        style={{ border: "1px solid var(--fl-line)", borderRadius: 10, padding: "6px 10px", fontSize: 12.5, background: "var(--fl-card)", color: "var(--fl-ink)", width: "100%" }}
+        style={{ border: "1px solid var(--fl-line)", minWidth: 0, minHeight: 44, borderRadius: "var(--radius-control)", padding: "6px 10px", fontSize: 12.5, background: "var(--fl-card)", color: "var(--fl-ink)", width: "100%" }}
       />
     </section>
   );
@@ -131,8 +141,8 @@ export default function Goals() {
   };
 
   return (
-    <div style={{ display: "grid", gap: 16 }}>
-      <header style={{ display: "flex", alignItems: "baseline", gap: 12 }}>
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr)", gap: 16 }}>
+      <header style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: 12 }}>
         <h1 style={{ fontWeight: 800, letterSpacing: "-0.03em", fontSize: 24, margin: 0 }}>Goals · <PersonaName>{label}</PersonaName></h1>
         <span style={{ color: "var(--fl-muted)", fontSize: 13 }}>savings targets</span>
       </header>
@@ -143,7 +153,7 @@ export default function Goals() {
         const pct = targ > 0 ? Math.min(100, (saved / targ) * 100) : 0;
         return (
           <section className="frosted-card" aria-label="Household progress" style={{ padding: 20, display: "grid", gap: 10 }}>
-            <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: 10 }}>
               <span style={{ fontSize: 10.5, textTransform: "uppercase", letterSpacing: "0.07em", color: "var(--fl-muted)", fontWeight: 700 }}>
                 Household progress
               </span>
@@ -164,7 +174,7 @@ export default function Goals() {
         </section>
       )}
 
-      <div style={{ display: "grid", gap: 12 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr)", gap: 12 }}>
         {goals.map((g) => <GoalCard key={`${g.id}-${currency}`} g={g} onSave={commitSaved} onSaveNotes={commitNotes} onRemove={remove} />)}
       </div>
 

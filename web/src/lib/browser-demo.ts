@@ -2,6 +2,7 @@ export const isBrowserDemo = import.meta.env.MODE === 'pages-demo';
 export const browserDemoRoutes = new Set(['/', '/trends', '/transactions']);
 
 type Snapshot = {
+  categoryHistory: unknown;
   home: Record<string, unknown>;
   overview: Record<string, unknown>;
   categoryTrend: unknown;
@@ -39,6 +40,7 @@ export async function readBrowserDemo<T>(request: string): Promise<T> {
   const month = searchParams.get('month') || 'default';
   let result: unknown;
   switch (pathname) {
+    case '/home/category-history': result = snapshot.categoryHistory; break;
     case '/home': result = snapshot.home[month]; break;
     case '/overview': result = snapshot.overview[month]; break;
     case '/analysis/category-trend': result = snapshot.categoryTrend; break;

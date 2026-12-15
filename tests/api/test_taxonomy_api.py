@@ -19,6 +19,7 @@ def test_categories_global_regardless_of_person(tmp_path, monkeypatch):
     client.put("/api/categories", json={"person_id": 1, "name": "Travel", "keywords": "airline"})
     a = client.get("/api/categories", params={"person_id": 1}).json()
     b = client.get("/api/categories", params={"person_id": 2}).json()
+    assert client.get("/api/categories").json() == a
     assert [c["name"] for c in a] == [c["name"] for c in b]
     assert any(c["name"] == "Travel" for c in a)
 

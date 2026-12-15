@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, expect, test, vi } from 'vitest';
 import Plan from './Plan';
+import { PlanStrip } from '@/components/calm';
 import Security from './Security';
 import { ReviewPreferences } from '@/components/review-preferences';
 const mocks = vi.hoisted(() => ({ get: vi.fn(), save: vi.fn(), expense: vi.fn(), accessible: vi.fn(), settings: vi.fn(), update: vi.fn(), transition: vi.fn(), weekly: vi.fn() }));
@@ -77,4 +78,17 @@ test('security displays a dated emergency target gap and accessible progress', a
   expect(screen.getByText(/Balance date: 2026-11-01/)).toBeInTheDocument();
   expect(screen.getByText('Target gap')).toBeInTheDocument();
   expect(screen.getByText('₪8,000')).toBeInTheDocument();
+});
+
+test('the plan shows the exact overspend even when the remainder is clamped', () => {
+  show(<PlanStrip plan={{ income: 3000, actual_spend: 540.7, planned_spend: 100, remaining_plan: 0 }} showLink={false} />);
+  expect(screen.getByText('Above plan').parentElement).toHaveTextContent('₪440.70');
+  expect(screen.getByRole('meter')).toHaveAttribute('aria-valuenow', '100');
+  expect(screen.queryByRole('link', { name: /view plan/i })).toBeNull();
+});
+
+test('a missing plan has no usage meter', () => {
+  show(<PlanStrip plan={{ income: 3000, actual_spend: 540, planned_spend: 0, remaining_plan: 0 }} />);
+  expect(screen.queryByRole('meter')).toBeNull();
+  expect(screen.getByText(/start a plan/i)).toBeInTheDocument();
 });

@@ -172,3 +172,39 @@ def test_pending_to_posted_id_is_staged_and_identical_account_ids_do_not_collide
     sources._apply_provider_result(internal, {'transactions': [provider_row()]})
     sources._apply_provider_result(internal, {'transactions': [provider_row(account='card-B')]})
     assert {item['account_key'] for item in sources.list_staged_files()} == {'card-A', 'card-B'}
+
+
+def test_folder_queue_checks_current_owner_and_handles_changed_files(store):
+    import hashlib
+    from modules import sources
+    path = store / 'card.csv'
+    path.write_bytes(b'Date,Description,Amount\n2026-10-01,Cafe,-12\n')
+    db.record_import(1, hashlib.sha256(path.read_bytes()).hexdigest(), 'card.csv', 1, '2026-11-01')
+    folder = sources.create_source('Card', 'folder', {'folder': str(store), 'person_id': 1})
+    sources.pull_all()
+    assert sources.list_staged_files() == []
+    sources.update_source(folder['id'], {'config': {'person_id': 2}})
+    assert sources.list_staged_files()[0]['person_id'] == 2
+    sources.update_source(folder['id'], {'config': {'person_id': 1}})
+    path.write_bytes(b'Date,Description,Amount\n2026-10-02,Market,-9\n')
+    sources.pull_all()
+    assert len(sources.list_staged_files()) == 1
+
+
+def test_duplicate_balance_destinations_are_rejected_before_any_update(store):
+    from modules import sources
+    account = db.add_account(1, 'Checking', 'checking', True, 500, 'USD')
+    config = {'account_map': {'A': account, 'B': str(account)}}
+    with pytest.raises(ValueError, match='different local account'):
+        sources.create_source('Bank', 'plaid', config)
+    source = sources.create_source('Bank', 'plaid', {'account_map': {'A': account}})
+    with pytest.raises(ValueError, match='different local account'):
+        sources.update_source(source['id'], {'config': config})
+    internal = sources.get_source(source['id'])
+    assert internal['config']['account_map'] == {'A': account}
+    # A mapping saved before validation was introduced must also fail safely.
+    internal['config'] = config
+    reports = [dict(external_id=key, balance=20, currency='USD', as_of='2099-01-01') for key in ('A','B')]
+    with pytest.raises(ValueError, match='different local account'):
+        sources._apply_provider_result(internal, {'balances': reports})
+    assert db.get_account(account)['balance'] == 500

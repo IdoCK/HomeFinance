@@ -370,7 +370,7 @@ export const populateFromStatements = (id: number, fileHashes: string[]) =>
 export type Category = { id: number; person_id?: number | null; name: string; keywords: string; parent?: string | null };
 export type Vendor = { id: number; person_id?: number | null; name: string; keywords: string };
 
-export const getCategories = (personId: number) =>
+export const getCategories = (personId?: number) =>
   apiGet<Category[]>("/categories", { person_id: personId });
 export const upsertCategory = (c: { personId: number; name: string; keywords: string; parent?: string }) =>
   apiSend<{ ok: boolean }>("PUT", "/categories", {

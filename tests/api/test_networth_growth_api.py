@@ -11,8 +11,17 @@ def _seed_trend(you):
     return acct
 
 
-def test_growth_trailing_cagr_and_fire(client, people):
+def test_growth_trailing_cagr_and_fire(client, people, monkeypatch):
+    from datetime import date
     from modules import database as db
+
+    class SnapshotDate(date):
+        @classmethod
+        def today(cls):
+            return cls(2026, 6, 1)
+
+    # Anchor the initial snapshot that add_account writes to the last report day.
+    monkeypatch.setattr(db, "date", SnapshotDate)
     you = people[0]["id"]
     _seed_trend(you)
     # A complete May with $3000 of expenses -> $36k/yr -> $900k FIRE number.
@@ -26,11 +35,8 @@ def test_growth_trailing_cagr_and_fire(client, people):
     # Trailing 12m: 130k now vs 100k a year ago.
     assert d["trailing_abs"] == 30000.0
     assert round(d["trailing_pct"], 1) == 30.0
-    # add_account records today's balance; compute the exact annualized return
-    # over that actual span rather than assuming the test always runs in June.
-    from datetime import date
     import pytest
-    end = max(date.today(), date(2026, 6, 1))
+    end = SnapshotDate.today()
     span = (end - date(2025, 6, 1)).days / 365.25
     assert d["span_years"] == pytest.approx(round(span, 2))
     assert d["cagr"] == pytest.approx(round(1.3 ** (1 / span) - 1, 4))

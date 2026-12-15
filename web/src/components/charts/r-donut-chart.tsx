@@ -13,6 +13,7 @@ export type DonutSlice = { name: string; value: number; color?: string };
  *  with each slice's share, bold-total legend with non-color shape cues. */
 export function DonutChart({
   slices,
+  selected,
   showLegend = true,
   onSelect,
   height = 200,
@@ -20,6 +21,7 @@ export function DonutChart({
   valueFormat = formatMoney,
 }: {
   slices: DonutSlice[];
+  selected?: string;
   showLegend?: boolean;
   onSelect?: (name: string) => void;
   height?: number;
@@ -52,13 +54,13 @@ export function DonutChart({
               style={{ cursor: onSelect ? "pointer" : undefined }}
               {...chartMotion} animationMatchBy={matchCategory}
             >
-              {data.map((s) => <Cell key={s.name} fill={s.color} />)}
+              {data.map((s) => <Cell key={s.name} fill={s.color} fillOpacity={!selected || selected === s.name ? 1 : 0.2} />)}
             </Pie>
             <Tooltip content={<DonutTooltip total={total} valueFormat={valueFormat} />} />
           </PieChart>
         </ResponsiveContainer>
         {/* Center total — absolutely centered over the donut hole. */}
-        <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>
+        <div className="donut-total" style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>
           <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--fl-muted)" }}>Total</span>
           <span style={{ fontSize: 20, fontWeight: 800, fontVariantNumeric: "tabular-nums", color: "var(--fl-ink)" }}><Count value={total} format={valueFormat} /></span>
         </div>

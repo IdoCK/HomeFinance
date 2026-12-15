@@ -178,3 +178,30 @@ def test_home_reuses_clamped_plan_remainder_but_preserves_signed_variance(client
 @pytest.mark.parametrize('month', ['2020-13', 'hello', '2020-1'])
 def test_home_validates_month(client, month):
     assert client.get('/api/home', params={'month': month}).status_code == 422
+
+
+def test_category_history_keeps_scope_signs_cutoffs_and_missing_rates(client, people, monkeypatch):
+    from backend.api import home
+
+    class MarchEnd(date):
+        @classmethod
+        def today(cls):
+            return cls(2026, 3, 31)
+
+    monkeypatch.setattr(home, 'date', MarchEnd)
+    monkeypatch.setattr(fx, 'fetch_rate', lambda *args: None)
+    a, b = [p['id'] for p in people]
+    add(a, -50, '2024-01-02', 'Food')
+    add(a, 10, '2024-01-15', 'Food', 'credit_card')
+    add(a, -30, '2024-01-30', 'Food')
+    add(b, -25, '2024-01-02', 'Food')
+    add(a, -25, '2024-02-02', 'Food')
+    add(a, -10, '2024-02-03', 'Food', currency='EUR')
+    add(a, 50, '2026-03-31', 'Salary')
+    history = client.get('/api/home/category-history', params={'person_id': a}).json()
+    assert history['2024-01']['full'] == {'Food': 70}
+    assert history['2024-01']['through']['28'] == {'Food': 40}
+    assert history['2024-02']['full'] is None
+    assert history['2026-03']['through']['28'] is None
+    assert history['2026-03']['full'] == {}
+    assert client.get('/api/home/category-history').json()['2024-01']['full'] == {'Food': 95}

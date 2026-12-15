@@ -23,6 +23,24 @@ test('every supported tool is directly discoverable and person selection stays v
   expect(selectPersona).toHaveBeenCalledWith('you');
   expect(screen.queryByRole('combobox', { name: 'Household view' })).not.toBeInTheDocument();
 });
+test('the household rail supports keyboard selection, wrapping and endpoint shortcuts', async () => {
+  const router = createMemoryRouter([{ element: <AppLayout />, children: [{ path: '/', element: <p>Monthly view</p> }] }]);
+  render(<RouterProvider router={router} />);
+  const household = screen.getByRole('button', { name: 'Household' });
+  const ada = screen.getByRole('button', { name: 'Ada' });
+  const mara = screen.getByRole('button', { name: 'Mara' });
+  household.focus();
+  await userEvent.keyboard('{ArrowLeft}');
+  expect(mara).toHaveFocus();
+  expect(selectPersona).toHaveBeenLastCalledWith('spouse');
+  await userEvent.keyboard('{Home}');
+  expect(household).toHaveFocus();
+  await userEvent.keyboard('{ArrowRight}');
+  expect(ada).toHaveFocus();
+  expect(selectPersona).toHaveBeenLastCalledWith('you');
+  await userEvent.keyboard('{End}');
+  expect(mara).toHaveFocus();
+});
 test('mobile menu makes covered content inert, closes on Escape, navigation and desktop resize', async () => {
   let resize;
   const query = { matches: true, addEventListener: (_event, callback) => { resize = callback; }, removeEventListener: vi.fn() };

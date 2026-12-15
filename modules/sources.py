@@ -82,11 +82,27 @@ def get_source(source_id):
     return data
 
 
+def _validate_mapping(config):
+    mapping = config.get('account_map', {})
+    if not isinstance(mapping, dict):
+        raise connectors.ConnectionSetupError('Choose a local account for each mapped balance.')
+    destinations = set()
+    for value in mapping.values():
+        if value is None or value == '':
+            continue
+        if not str(value).isascii() or not str(value).isdigit() or len(str(value)) > 19 or not 0 < int(value) < 2**63:
+            raise connectors.ConnectionSetupError('Choose a valid local account.')
+        if int(value) in destinations:
+            raise connectors.ConnectionSetupError('Choose a different local account for each connected balance.')
+        destinations.add(int(value))
+
+
 def create_source(name,provider,config,enabled=True):
     if provider not in {p['id'] for p in PROVIDERS} or not name.strip() or len(name)>100:
         raise ValueError('Choose a provider and a source name')
     if not isinstance(config,dict) or len(json.dumps(config))>20000:
         raise ValueError('Invalid source configuration')
+    _validate_mapping(config)
     ensure_schema()
     with db.get_conn() as c:
         cur=c.execute('INSERT INTO finance_sources(name,provider,enabled,config,status) VALUES (?,?,?,?,?)',
@@ -100,7 +116,12 @@ def update_source(source_id,values):
     name=values.get('name',current['name']).strip()
     if not name or len(name)>100:
         raise ValueError('Enter a source name')
-    config={**current['config'],**values.get('config',{})}
+    changes = values.get('config', {})
+    if not isinstance(changes, dict):
+        raise ValueError('Invalid source configuration')
+    config = {**current['config'], **changes}
+    if 'account_map' in changes:
+        _validate_mapping(config)
     with db.get_conn() as c:
         c.execute('UPDATE finance_sources SET name=?,enabled=?,config=? WHERE id=?',
             (name,int(values.get('enabled',current['enabled'])),json.dumps(config),source_id))
@@ -132,10 +153,14 @@ def list_staged_files():
         p=Path(r['path'])
         if not p.is_file():
             continue
+        config = json.loads(r['config'])
+        if r['provider'] == 'folder':
+            # Folder defaults can change after a scan. Match the owner used by parse_staged.
+            r['person_id'] = config.get('person_id')
+            r['account_key'] = config.get('account_key')
         # Avoid showing known byte-identical exports repeatedly. No files are moved.
         if r['person_id'] is not None and (r['person_id'],r['content_hash']) in imported:
             continue
-        config=json.loads(r['config'])
         allowed=Path(config['folder']).expanduser().resolve() if r['provider']=='folder' and config.get('folder') else (db.DB_PATH.parent/'source-cache'/str(r['source_id'])).resolve()
         if not p.resolve().is_relative_to(allowed):
             continue
@@ -153,6 +178,7 @@ def list_source_changes(source_id,limit=500):
 
 def _apply_provider_result(source,result):
     sid=source['id'];config=source['config'];new_files=0
+    _validate_mapping(config)
     cache=db.DB_PATH.parent/'source-cache'/str(sid)
     cache.mkdir(parents=True,exist_ok=True)
     groups={};events=[]

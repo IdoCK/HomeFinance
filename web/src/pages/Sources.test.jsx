@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import Sources from './Sources';
 const mocks = vi.hoisted(() => ({ get: vi.fn(), add: vi.fn(), edit: vi.fn(), pull: vi.fn(), api: vi.fn() }));
 vi.mock('@/lib/planning-api', () => ({ getSources: mocks.get, addSource: mocks.add, editSource: mocks.edit, pullSources: mocks.pull }));
-vi.mock('@/lib/api', () => ({ apiGet: mocks.api, getNetWorth: () => Promise.resolve({ accounts: [] }), apiSend: vi.fn() }));
+vi.mock('@/lib/api', () => ({ apiGet: mocks.api, getNetWorth: () => Promise.resolve({ accounts: [{ id: 5, name: 'Checking', currency: 'USD' }] }), apiSend: vi.fn() }));
 vi.mock('@/lib/persona', () => ({ usePersona: () => ({ people: [{ id: 1, name: 'Ada' }] }) }));
 const data = { sources: [{ id: 1, name: 'Statements', provider: 'folder', enabled: true, status: 'setup_needed', config: { folder: 'C:\\Statements' }, last_attempt: null, last_success: null, data_as_of: null, message: 'Choose a folder' }], providers: [{ id: 'folder', name: 'Statement folder', configured: true, description: 'Read local statements.', fields: ['folder', 'person_id', 'currency'] }, { id: 'ibkr', name: 'Interactive Brokers', configured: false, description: 'Flex connection', fields: ['token'] }] };
 function show() { return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><Sources /></MemoryRouter></QueryClientProvider>); }
@@ -42,4 +42,19 @@ test('failed source list refresh retains the last known source and financial dat
   expect(screen.getByText('2026-10-31')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: /Manual balances.*Update balances/ })).toHaveAttribute('href', '/networth');
   expect(screen.getByRole('link', { name: /Import statements.*Choose files/ })).toHaveAttribute('href', '/import');
+});
+
+test('two connected balances cannot overwrite one local account', async () => {
+  mocks.get.mockResolvedValue({ ...data, sources: [{ ...data.sources[0], provider: 'plaid', config: {} }] });
+  mocks.api.mockResolvedValue({ accounts: [{ external_id: 'a', name: 'First' }, { external_id: 'b', name: 'Second' }] });
+  show();
+  await userEvent.click(await screen.findByRole('button', { name: /map connected account balances/i }));
+  await userEvent.selectOptions(await screen.findByLabelText(/First/), '5');
+  await userEvent.selectOptions(screen.getByLabelText(/Second/), '5');
+  await userEvent.click(screen.getByRole('button', { name: /save balance mapping/i }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(/different local account/);
+  expect(mocks.edit).not.toHaveBeenCalled();
+  await userEvent.selectOptions(screen.getByLabelText(/Second/), '');
+  await userEvent.click(screen.getByRole('button', { name: /save balance mapping/i }));
+  await waitFor(() => expect(mocks.edit).toHaveBeenCalledWith(1, { config: { account_map: { a: 5 } } }));
 });

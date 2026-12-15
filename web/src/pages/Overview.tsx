@@ -78,21 +78,17 @@ export default function Overview() {
     { name: "Spending", values: series.map((s) => s.spend), color: "var(--neg)", total: series.reduce((a, s) => a + s.spend, 0) },
     { name: "Saved", values: series.map((s) => s.net), color: "var(--saved)", total: series.reduce((a, s) => a + s.net, 0) },
   ];
-  // Savings-rate trajectory: a rolling 3-month average smooths statement-cycle
-  // noise, read against the 20% (solid) and 50% (FIRE) benchmarks.
-  const ratePct = series.map((s) => Math.round((s.savings_rate ?? 0) * 100));
-  const rolling3 = ratePct.map((_, i) => {
-    const window = ratePct.slice(Math.max(0, i - 2), i + 1);
-    return Math.round(window.reduce((a, b) => a + b, 0) / window.length);
+  // Only compare consecutive closed months with a defined savings rate.
+  const monthIndex = (key: string) => Number(key.slice(0, 4)) * 12 + Number(key.slice(5));
+  const rolling3 = series.flatMap((point, i) => {
+    if (i < 2) return [];
+    const window = series.slice(i - 2, i + 1);
+    if (window.some((row, j) => !row.complete || row.savings_rate == null ||
+      monthIndex(row.month) !== monthIndex(point.month) - 2 + j)) return [];
+    const mean = window.reduce((sum, row) => sum + Number(row.savings_rate), 0) / 3;
+    return [{ month: point.month, percent: Math.round(mean * 100) }];
   });
-
-  const latestRoll = rolling3.length ? rolling3[rolling3.length - 1] : null;
-  const savingsVerdict =
-    latestRoll == null ? null
-    : latestRoll >= 50 ? "FIRE pace — saving about half your income."
-    : latestRoll >= 20 ? "Above the 20% savings guideline."
-    : latestRoll >= 0 ? "Below the 20% savings guideline."
-    : "Spending more than you earn.";
+  const latestRoll = rolling3.at(-1);
 
   // This-month stacked rows (Income / Spending / Saved), scaled to the largest.
   const denom = Math.max(data.income, data.spend, Math.abs(data.net), 1);
@@ -115,7 +111,7 @@ export default function Overview() {
   // a full one (or two partials) is misleading, so we show "(partial)" instead.
   const prevPoint = idx > 0 ? series.find((s) => s.month === months[idx - 1]) : undefined;
   const prevNet = prevPoint?.net;
-  const delta = prevNet != null ? data.net - prevNet : undefined;
+  const delta = prevNet != null && prevPoint && data.month && monthIndex(data.month) - monthIndex(prevPoint.month) === 1 ? data.net - prevNet : undefined;
   const deltaTrustworthy = delta != null && data.complete && !!prevPoint?.complete;
 
   // Partial-month notice: the month still in progress (current calendar month) or
@@ -129,11 +125,12 @@ export default function Overview() {
     ? new Date(mY, mM - 1, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" })
     : "This month";
   const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const currentPeriod = data.month === ym(now);
   const partialNote = data.complete
     ? null
     : data.month === ym(now)
       ? `${monthName} is still in progress — day ${now.getDate()} of ${daysInMonth}. These figures will keep changing.`
-      : `${monthName} is a partial month — the data doesn't cover the full calendar month, so totals understate it.`;
+      : `${monthName} is a partial month — recorded dates do not span the full calendar month.`;
 
   // The "are we okay this month?" verdict — promoted from a buried footnote to a
   // prominent, color+icon status line.
@@ -141,7 +138,7 @@ export default function Overview() {
     ? { tone: "info" as const, icon: "•", text: "Add a full month of data to see where you stand." }
     : data.net >= 0
       ? { tone: "good" as const, icon: "✓", text: `You're in the black${!data.complete ? " so far" : ""} — saving ${Math.round(rate * 100)}% of income.` }
-      : { tone: "bad" as const, icon: "!", text: `Spending is outpacing income${!data.complete ? " so far" : ""} this month.` };
+      : { tone: "bad" as const, icon: "!", text: `Spending is outpacing income${!data.complete ? " so far" : ""} in ${monthName}.` };
 
   // Who-spent-what is a Joint-only question: the dot-matrix splits the month's
   // spend by person. In a single-persona view there's no "who", so we show a
@@ -166,17 +163,28 @@ export default function Overview() {
     rate == null
       ? "Import a full month to unlock insights. Only anonymized aggregates ever leave this device."
       : topAlert
-        ? `${topAlert.category} is ${topAlert.direction === "up" ? "up" : "down"}${topAlert.pct != null ? ` ${Math.abs(topAlert.pct)}%` : ""} versus your usual — your biggest shift this month. Tap AI Insights for the anonymized breakdown.`
+        ? `${topAlert.category} is ${topAlert.direction === "up" ? "up" : "down"}${topAlert.pct != null ? ` ${Math.abs(topAlert.pct)}%` : ""} versus your usual — your biggest shift in ${monthName}. Tap AI Insights for the anonymized breakdown.`
         : topCat
-          ? <Count value={topCat[1]} format={n => `${topCat[0]} led your spending at ${formatMoney(n)} this month. Tap AI Insights for the anonymized breakdown.`} />
-          : <Count value={rate * 100} format={n => `You saved ${Math.round(n)}% of income this month. Tap AI Insights to see the anonymized breakdown before sending.`} />;
+          ? <Count value={topCat[1]} format={n => `${topCat[0]} led your spending at ${formatMoney(n)} in ${monthName}. Tap AI Insights for the anonymized breakdown.`} />
+          : <Count value={rate * 100} format={n => `You saved ${Math.round(n)}% of income in ${monthName}. Tap AI Insights to see the anonymized breakdown before sending.`} />;
 
   return (
     <PeriodFrame clock={clock}><div style={{ display: "grid", gap: 14 }}>
-      <header style={{ display: "flex", alignItems: "center", gap: 8 }}>
+      <header style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", justifyContent: "space-between" }}>
         <h1 style={{ fontSize: 24, fontWeight: 800, letterSpacing: "-0.03em", margin: 0 }}>
           Trends · <PersonaName>{label}</PersonaName>
         </h1>
+        {months.length > 0 && (
+          <Stepper
+            label={monthName}
+            onPrev={() => step(-1)}
+            onNext={() => step(1)}
+            prevDisabled={months.indexOf(month ?? data.month ?? "") <= 0}
+            nextDisabled={months.indexOf(month ?? data.month ?? "") >= months.length - 1}
+            prevLabel="Previous month"
+            nextLabel="Next month"
+          />
+        )}
       </header>
 
       <Banner tone={verdict.tone} icon={<span style={{ fontWeight: 800, fontSize: 14, lineHeight: 1 }}>{verdict.icon}</span>}>
@@ -193,27 +201,9 @@ export default function Overview() {
         </Banner>
       )}
 
-      {data.safe_to_spend != null && (
-        <section className="frosted-card" aria-label="Safe to spend" style={{ padding: 18, display: "grid", gap: 8 }}>
-          {/* The month stepper lives here and drives every month-specific block on
-              the page (Safe to spend, the verdict, alerts, This month, Top
-              categories). The all-months charts ignore it. */}
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <span style={{ fontSize: 13, fontWeight: 600, color: "var(--fl-muted)" }}>
-              Estimated safe to spend{!data.complete ? " (so far)" : ""}
-            </span>
-            <div style={{ marginLeft: "auto" }}>
-              <Stepper
-                label={data.month ?? "—"}
-                onPrev={() => step(-1)}
-                onNext={() => step(1)}
-                prevDisabled={months.indexOf(month ?? data.month ?? "") <= 0}
-                nextDisabled={months.indexOf(month ?? data.month ?? "") >= months.length - 1}
-                prevLabel="Previous month"
-                nextLabel="Next month"
-              />
-            </div>
-          </div>
+      {currentPeriod && data.safe_to_spend != null && (
+        <section className="frosted-card" aria-label="Monthly estimate" style={{ padding: 18, display: "grid", gap: 8 }}>
+          <h2 style={{ fontSize: 14, fontWeight: 650 }}>Estimated income left after bills and spending</h2>
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "6px 20px" }}>
             <span className="finance-data-in" data-testid="safe-to-spend" style={{ fontSize: 44, fontWeight: 800, letterSpacing: "-0.04em", lineHeight: 1 }}>
               <Money value={data.safe_to_spend} colored />
@@ -249,7 +239,7 @@ export default function Overview() {
           {data.alerts.map((a) => {
             const up = a.direction === "up";
             const color = up ? "var(--neg-ink)" : "var(--pos-ink)";
-            const detail = a.new ? "new this month" : <Count value={Math.abs(a.pct ?? 0)} format={n => `${up ? "↑" : "↓"} ${Number(n.toFixed(1))}% vs usual`} />;
+            const detail = a.new ? `new in ${monthName}` : <Count value={Math.abs(a.pct ?? 0)} format={n => `${up ? "↑" : "↓"} ${Number(n.toFixed(1))}% vs usual`} />;
             return (
               <span key={a.category} style={{
                 display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13,
@@ -269,7 +259,7 @@ export default function Overview() {
           <CardHeaderRow>Cash flow</CardHeaderRow>
           {/* In/Out are the selected month's totals (the trend below is all
               months), so the month is labelled right here next to them. */}
-          <div style={{ display: "flex", alignItems: "baseline", gap: 26, marginBottom: 8 }}>
+          <div style={{ display: "flex", alignItems: "baseline", flexWrap: "wrap", gap: "8px 22px", marginBottom: 8 }}>
             <Kpi label="In" testId="income"><Money value={data.income} /></Kpi>
             <Kpi label="Out" testId="spend"><Money value={data.spend} /></Kpi>
             <span style={{ marginLeft: "auto", fontSize: 12, fontWeight: 600, color: "var(--fl-muted)" }}>{monthName}</span>
@@ -284,7 +274,7 @@ export default function Overview() {
 
         <section className="frosted-card" style={CARD}>
           <CardHeaderRow>{monthName}</CardHeaderRow>
-          <div style={{ display: "flex", alignItems: "baseline", gap: 10, margin: "2px 0 6px" }}>
+          <div style={{ display: "flex", alignItems: "baseline", flexWrap: "wrap", gap: 10, margin: "2px 0 6px" }}>
             <span className="finance-data-in" data-testid="net" style={{ fontSize: 40, fontWeight: 800, letterSpacing: "-0.04em", lineHeight: 1 }}>
               <Money value={data.net} colored />
             </span>
@@ -336,21 +326,17 @@ export default function Overview() {
           {rolling3.length > 0 ? (
             <>
               <LineChart
-                labels={trendLabels}
-                series={[{ name: "3-mo avg", values: rolling3, color: "var(--persona-spouse)" }]}
-                refLines={[
-                  { value: 20, label: "20%", color: "var(--fl-muted)" },
-                  { value: 50, label: "50% FIRE", color: "var(--saved)" },
-                ]}
+                labels={rolling3.map(point => point.month)}
+                series={[{ name: "3-month average", values: rolling3.map(point => point.percent), color: "var(--brand-accent)" }]}
                 valueFormat={(n) => `${Math.round(n)}%`}
                 legend={false}
                 height={120}
-                ariaLabel="Savings-rate trajectory (3-month average) against 20% and 50% benchmarks"
+                ariaLabel="Average savings rate over three consecutive complete months"
               />
-              {savingsVerdict && <div style={{ marginTop: 8, fontSize: 12, color: "var(--fl-muted)" }}>{savingsVerdict}</div>}
+              {latestRoll && <div style={{ marginTop: 8, fontSize: 12, color: "var(--fl-muted)" }}>Three-month average through {latestRoll.month} · {latestRoll.percent}%</div>}
             </>
           ) : (
-            <div style={{ fontSize: 12, color: "var(--fl-muted)" }}>No history yet.</div>
+            <div style={{ fontSize: 12, color: "var(--fl-muted)" }}>Averages need three consecutive complete months with a recorded savings rate.</div>
           )}
         </section>
 

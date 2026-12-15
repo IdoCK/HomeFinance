@@ -7,7 +7,7 @@ router = APIRouter(prefix="/categories", tags=["categories"])
 
 
 @router.get("")
-def list_categories(person_id: int):
+def list_categories(person_id: int | None = None):
     return db.get_categories()
 
 

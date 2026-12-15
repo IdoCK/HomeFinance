@@ -625,8 +625,8 @@ def goal_progress(goals, actual_monthly_savings=None, assumed_annual_return=0.07
     * on_track tolerance band: ±10 % of monthly_needed.  A goal is "on_track"
       when actual savings fall within [0.90 * monthly_needed, 1.10 * monthly_needed].
       This is a narrow but sensible band; callers can document it for users.
-    * overdue: months_left == 0 AND remaining > 0.  This fixes the pre-existing
-      bug that silently set monthly_needed = remaining instead of flagging it.
+    * An unmet goal becomes overdue the day after its deadline. Within the
+      final month, the full outstanding amount is due without another return period.
     * status is None when: no target_date AND no actual_monthly_savings that
       would let us derive pace.  For goals without a target_date, status is
       also None (we can't compare against a monthly_needed we don't have), but
@@ -673,15 +673,14 @@ def goal_progress(goals, actual_monthly_savings=None, assumed_annual_return=0.07
                 td = pd.to_datetime(g["target_date"]).date()
                 months_left = (td.year - today.year) * 12 + (td.month - today.month)
 
-                if months_left <= 0 and remaining > 0:
-                    # Overdue: deadline is this month or past and goal is unmet.
+                if td < today and remaining > 0:
                     status = "overdue"
-                    # monthly_needed stays None — no forward-looking figure is meaningful.
-                else:
-                    months_left = max(months_left, 0)
-                    if months_left > 0:
-                        monthly_needed = _required_monthly(
-                            target, saved, remaining, months_left, g.get("horizon"))
+                elif td >= today and months_left == 0:
+                    # A monthly average does not establish pace for a few remaining days.
+                    monthly_needed = remaining
+                elif months_left > 0:
+                    monthly_needed = _required_monthly(
+                        target, saved, remaining, months_left, g.get("horizon"))
 
                     # Pace status (requires actual_monthly_savings)
                     if actual_monthly_savings is not None and monthly_needed is not None and remaining > 0:
