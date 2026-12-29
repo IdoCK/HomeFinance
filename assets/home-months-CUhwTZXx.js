@@ -1,0 +1,1 @@
+function e(e){return new Date(e+`-01T12:00:00`).toLocaleDateString(`en-US`,{month:`long`,year:`numeric`})}function t(e,t){let[n,r]=e.split(`-`).map(Number),i=new Date(n,r-1+t,1);return`${i.getFullYear()}-${String(i.getMonth()+1).padStart(2,`0`)}`}export{t as n,e as t};
