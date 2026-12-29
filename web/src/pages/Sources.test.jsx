@@ -4,13 +4,13 @@ import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import Sources from './Sources';
-const mocks = vi.hoisted(() => ({ get: vi.fn(), add: vi.fn(), edit: vi.fn(), pull: vi.fn(), api: vi.fn() }));
+const mocks = vi.hoisted(() => ({ personId: 1, get: vi.fn(), add: vi.fn(), edit: vi.fn(), pull: vi.fn(), api: vi.fn() }));
 vi.mock('@/lib/planning-api', () => ({ getSources: mocks.get, addSource: mocks.add, editSource: mocks.edit, pullSources: mocks.pull }));
 vi.mock('@/lib/api', () => ({ apiGet: mocks.api, getNetWorth: () => Promise.resolve({ accounts: [{ id: 5, name: 'Checking', currency: 'USD' }] }), apiSend: vi.fn() }));
-vi.mock('@/lib/persona', () => ({ usePersona: () => ({ people: [{ id: 1, name: 'Ada' }] }) }));
+vi.mock('@/lib/persona', () => ({ usePersona: () => ({ personId: mocks.personId, people: [{ id: 1, name: 'Ada' }] }) }));
 const data = { sources: [{ id: 1, name: 'Statements', provider: 'folder', enabled: true, status: 'setup_needed', config: { folder: 'C:\\Statements' }, last_attempt: null, last_success: null, data_as_of: null, message: 'Choose a folder' }], providers: [{ id: 'folder', name: 'Statement folder', configured: true, description: 'Read local statements.', fields: ['folder', 'person_id', 'currency'] }, { id: 'ibkr', name: 'Interactive Brokers', configured: false, description: 'Flex connection', fields: ['token'] }] };
 function show() { return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><Sources /></MemoryRouter></QueryClientProvider>); }
-beforeEach(() => { vi.clearAllMocks(); mocks.get.mockResolvedValue(data); mocks.edit.mockResolvedValue({}); mocks.add.mockResolvedValue({}); mocks.pull.mockResolvedValue({ results: [{ source_id: 1, name: 'Statements', status: 'setup_needed', message: 'Folder not found', new_files: 0 }] }); vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ files: [{ source_id: 1, path: 'C:\\Statements\\bank.csv', filename: 'bank.csv' }] }) })); });
+beforeEach(() => { mocks.personId = 1; vi.clearAllMocks(); mocks.get.mockResolvedValue(data); mocks.edit.mockResolvedValue({}); mocks.add.mockResolvedValue({}); mocks.pull.mockResolvedValue({ results: [{ source_id: 1, name: 'Statements', status: 'setup_needed', message: 'Folder not found', new_files: 0 }] }); vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ files: [{ source_id: 1, path: 'C:\\Statements\\bank.csv', filename: 'bank.csv' }] }) })); });
 afterEach(() => vi.unstubAllGlobals());
 test('source failures preserve honest dates and staged review is directly accessible', async () => {
   show();
@@ -57,4 +57,11 @@ test('two connected balances cannot overwrite one local account', async () => {
   await userEvent.selectOptions(screen.getByLabelText(/Second/), '');
   await userEvent.click(screen.getByRole('button', { name: /save balance mapping/i }));
   await waitFor(() => expect(mocks.edit).toHaveBeenCalledWith(1, { config: { account_map: { a: 5 } } }));
+});
+
+test('household has no statement import shortcuts', async () => {
+  mocks.personId = undefined;
+  show();
+  await screen.findByRole('link', { name: /Manual balances/i });
+  expect(screen.queryByRole('link', { name: /Import statements|Open statement review/ })).toBeNull();
 });

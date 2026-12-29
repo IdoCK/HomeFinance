@@ -3,6 +3,7 @@ import { AreaChart } from "./r-area-chart";
 import { LineChart } from "./r-line-chart";
 import { BarChartR } from "./r-bar-chart";
 import { DonutChart } from "./r-donut-chart";
+import { monthName } from "../home/home-months";
 import {
   METRICS,
   resolveChart,
@@ -28,7 +29,9 @@ function ChartContents({ spec, sources, height }: { spec: ChartSpec; sources: Ch
   if (resolved.empty) {
     return (
       <div style={{ height, display: "grid", placeItems: "center", color: "var(--fl-muted)", fontSize: 13, textAlign: "center" }}>
-        Not enough data yet for “{METRICS[spec.metric].label}”.
+        {spec.metric === "category_share" && sources.overview
+          ? "No category spending recorded this month."
+          : `Not enough data yet for "${METRICS[spec.metric].label}".`}
       </div>
     );
   }
@@ -50,7 +53,14 @@ function ChartContents({ spec, sources, height }: { spec: ChartSpec; sources: Ch
     );
   }
 
-  // time-series
+  const missing = spec.metric === "savings_rate"
+    ? resolved.labels.filter((_, i) => resolved.series[0].values[i] == null)
+    : [];
+  const coverage = missing.length > 0 && (
+    <small style={{ color: "var(--fl-muted)" }}>
+      Savings rate unavailable for {missing.map(monthName).join(", ")}.
+    </small>
+  );
   switch (spec.kind) {
     case "area":
       return (
@@ -66,7 +76,7 @@ function ChartContents({ spec, sources, height }: { spec: ChartSpec; sources: Ch
         />
       );
     case "bar":
-      return (
+      return (<>
         <BarChartR
           labels={resolved.labels}
           series={resolved.series}
@@ -74,10 +84,11 @@ function ChartContents({ spec, sources, height }: { spec: ChartSpec; sources: Ch
           ariaLabel={ariaLabel}
           valueFormat={valueFormat}
         />
-      );
+        {coverage}
+      </>);
     case "line":
     default:
-      return (
+      return (<>
         <LineChart
           labels={resolved.labels}
           series={resolved.series}
@@ -86,6 +97,7 @@ function ChartContents({ spec, sources, height }: { spec: ChartSpec; sources: Ch
           ariaLabel={ariaLabel}
           valueFormat={valueFormat}
         />
-      );
+        {coverage}
+      </>);
   }
 }

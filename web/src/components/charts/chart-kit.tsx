@@ -10,7 +10,7 @@ import { categoryColor } from "./_svg";
 
 /** One named line/area series on a shared y-domain. `total` drives the bold
  *  legend figure; `color` defaults to the persona-excluding category ramp. */
-export type LineSeries = { name: string; values: number[]; color?: string; total?: number };
+export type LineSeries = { name: string; values: (number | null)[]; color?: string; total?: number };
 
 /** Resolve each series' colour, defaulting to the persona-excluding category ramp
  *  so a generic category can never render in a person's hue. */
@@ -19,8 +19,9 @@ export function colorize(series: LineSeries[]): (LineSeries & { color: string })
 }
 
 /** Always include 0 so positive/negative read honestly and axes are never truncated. */
-export function zeroBaselineDomain(values: number[]): [number, number] {
-  return [Math.min(0, ...values), Math.max(0, ...values)];
+export function zeroBaselineDomain(values: (number | null)[]): [number, number] {
+  const known = values.filter((n): n is number => n != null);
+  return [Math.min(0, ...known), Math.max(0, ...known)];
 }
 
 /** Index of the first in-progress (partial) month, or -1 when all settled. */
@@ -34,7 +35,7 @@ export function firstPartialIndex(partial?: boolean[]): number {
  *  contract as the hand-rolled splitPartialPath. */
 export function toRows(
   labels: string[],
-  series: { name: string; values: number[] }[],
+  series: LineSeries[],
   partial?: boolean[],
 ): Record<string, string | number | boolean | null>[] {
   const fp = firstPartialIndex(partial);
@@ -181,7 +182,7 @@ export function SrDataTable({
           <tr key={lab}>
             <th scope="row">{monthLabel(lab)}</th>
             {series.map((s) => (
-              <td key={s.name}>{valueFormat(s.values[i] ?? 0)}</td>
+              <td key={s.name}>{s.values[i] == null ? "Unavailable" : valueFormat(s.values[i])}</td>
             ))}
           </tr>
         ))}

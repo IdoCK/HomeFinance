@@ -1,5 +1,6 @@
+import { useViewState } from '@/lib/view-state';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { pillStyle as pill } from "@/lib/ui";
 import {
   flexRender,
@@ -7,6 +8,7 @@ import {
   getPaginationRowModel,
   getSortedRowModel,
   useReactTable,
+  type Column,
   type ColumnDef,
   type ColumnOrderState,
   type ColumnSizingState,
@@ -20,6 +22,7 @@ import { useCurrency } from "@/lib/currency";
 import { Count } from "@/components/period-motion";
 import { Money, formatMoney } from "@/components/money";
 import { isBrowserDemo } from '@/lib/browser-demo';
+import './Transactions.css';
 
 const classificationChoices: [TransactionClassification, string][] = [['auto', 'Automatic'], ['recurring', 'Recurring'], ['discretionary', 'Discretionary'], ['planned', 'Planned purchase'], ['irregular_essential', 'Irregular essential'], ['transfer', 'Transfer'], ['card_payment', 'Card payment']];
 
@@ -31,7 +34,7 @@ function ClassificationCell({ row, save }: { row: Transaction; save: (id: number
     const value = event.target.value as TransactionClassification;
     setSaving(true);
     try { await save(row.id, value); } finally { setSaving(false); }
-  }} style={{ ...pill, width: '100%', minWidth: 0, padding: '4px 8px' }}>{classificationChoices.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><small style={{ color: 'var(--fl-muted)', fontSize: 11 }}>{reason ? `Not counted · ${reason}` : 'Counted in totals'}</small></div>;
+  }} style={{ ...pill, width: '100%', minWidth: 0, padding: '4px 8px' }}>{classificationChoices.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><small style={{ color: 'var(--fl-muted)', fontSize: 12 }}>{reason ? `Not counted · ${reason}` : 'Counted in totals'}</small></div>;
 }
 function countReason(row: Transaction) {
   const classification = row.classification || 'auto';
@@ -86,7 +89,7 @@ function saveJSON(key: string, value: unknown): void {
 // Keep a saved order valid as columns appear/disappear (the Joint "person" column):
 // drop unknown ids, then splice any missing ones back at their default position.
 function reconcileOrder(defaults: string[], saved: string[]): string[] {
-  const result = saved.filter((id) => defaults.includes(id));
+  const result = Array.isArray(saved) ? [...new Set(saved.filter((id) => defaults.includes(id)))] : [];
   for (const id of defaults) {
     if (result.includes(id)) continue;
     const di = defaults.indexOf(id);
@@ -104,47 +107,69 @@ export default function Transactions({ onChanged }: { onChanged?: () => void } =
   const { personId, persona, people } = usePersona();
   const { currency } = useCurrency();
   const [params, setParams] = useSearchParams();
+  const review = params.get("review") === "1";
   const linkedId = Number(params.get('transaction_id')) || null;
   const focusLinkedRow = useCallback((node: HTMLTableRowElement | null) => { node?.focus(); }, []);
   const [data, setData] = useState<Transaction[]>([]);
   const [mutationError, setMutationError] = useState('');
-  const [sorting, setSorting] = useState<SortingState>([]);
-  const [filters, setFilters] = useState<Record<string, string>>({});
-  const [search, setSearch] = useState("");
+  const key = 'ledger:'+persona+':'+params.toString()+':';
+  const [sorting, setSorting] = useViewState<SortingState>(key+'sorting',[{id:'date',desc:true}]);
+  const [mobile,setMobile] = useState(()=>window.matchMedia?.('(max-width: 840px)').matches ?? false);
+  const [loaded,setLoaded] = useState(false);
+  const [loadFailed,setLoadFailed] = useState(false);
+  useEffect(()=>{
+    const m = window.matchMedia?.('(max-width: 840px)');
+    const changed = () => setMobile(!!m?.matches);
+    m?.addEventListener?.('change',changed);
+    return () => m?.removeEventListener?.('change',changed);
+  },[]);
+  const [filters, setFilters] = useViewState<Record<string, string>>(key+"columns",(): Record<string, string> => {
+    const month = params.get("month");
+    return month ? { date: month } : {};
+  });
+  const [search, setSearch] = useViewState(key+"search","");
   // Allow deep-linking a category filter, e.g. /transactions?category=Uncategorized
   // from the Overview uncategorized badge. Read once at mount (BrowserRouter keeps
   // window.location in sync after a <Link> navigation).
-  const [category, setCategory] = useState(
+  const [category, setCategory] = useViewState(key+"category",
     () => params.get("category") ?? "all",
   );
-  const [include, setInclude] = useState<IncludeFilter>("all");
-  const [ccyFilter, setCcyFilter] = useState<string>("all");
-  const [fileFilter, setFileFilter] = useState<string>("all");
+  const [include, setInclude] = useViewState<IncludeFilter>(key+"inclusion","all");
+  const [ccyFilter, setCcyFilter] = useViewState(key+"currency","all");
+  const [fileFilter, setFileFilter] = useViewState(key+"file","all");
 
   const [pairs, setPairs] = useState<TransferPair[]>([]);
 
-  // Excel-like grid state: column order + per-column widths, persisted per device.
-  const [columnOrder, setColumnOrder] = useState<ColumnOrderState>(() => loadJSON(ORDER_KEY, [] as string[]));
-  const [columnSizing, setColumnSizing] = useState<ColumnSizingState>(() => loadJSON(SIZE_KEY, {}));
+  // Keep layouts independent of filters and currency. Seed each scope from the
+  // previous device-wide preferences without overwriting those migration defaults.
+  const isJoint = persona === "joint";
+  const layoutScope = isJoint ? "joint" : personId == null ? persona : "person-" + personId;
+  const orderKey = ORDER_KEY + "." + layoutScope;
+  const sizeKey = SIZE_KEY + "." + layoutScope;
+  const [columnOrder, setColumnOrder] = useViewState<ColumnOrderState>(orderKey, () =>
+    reconcileOrder(defaultOrder(isJoint), loadJSON(orderKey, loadJSON<ColumnOrderState>(ORDER_KEY, []))),
+  );
+  const [columnSizing, setColumnSizing] = useViewState<ColumnSizingState>(sizeKey, () =>
+    loadJSON(sizeKey, loadJSON<ColumnSizingState>(SIZE_KEY, {})),
+  );
+  useEffect(() => { saveJSON(orderKey, columnOrder); }, [orderKey, columnOrder]);
+  useEffect(() => { saveJSON(sizeKey, columnSizing); }, [sizeKey, columnSizing]);
   const dragCol = useRef<string | null>(null);
   const scopeEpoch = useRef(0);
 
   useEffect(() => {
     let alive = true;
     scopeEpoch.current += 1;
-    getTransactions({ personId, display: currency }).then((d) => alive && setData(d)).catch(() => alive && setData([]));
+    setLoaded(false);
+    setLoadFailed(false);
+    setData([]);
+    setPairs([]);
+    getTransactions({ personId, display: currency }).then(d => { if (alive) setData(d); })
+      .catch(() => { if (alive) setLoadFailed(true); })
+      .finally(() => { if (alive) setLoaded(true); });
     if (!isBrowserDemo) getTransferPairs(personId).then((p) => alive && setPairs(p)).catch(() => alive && setPairs([]));
     return () => { alive = false; scopeEpoch.current += 1; };
   }, [personId, currency]);
-
-  const isJoint = persona === "joint";
-
-  // Keep the persisted order coherent with the columns that currently exist.
-  useEffect(() => {
-    setColumnOrder((prev) => reconcileOrder(defaultOrder(isJoint), prev));
-  }, [isJoint]);
-  useEffect(() => { saveJSON(ORDER_KEY, columnOrder); }, [columnOrder]);
-  useEffect(() => { saveJSON(SIZE_KEY, columnSizing); }, [columnSizing]);
 
   // Exclude both sides of a detected transfer, then refresh the list + suggestions.
   const excludePair = async (p: TransferPair) => {
@@ -240,12 +265,13 @@ export default function Transactions({ onChanged }: { onChanged?: () => void } =
       .map(([id, term]) => [id, term.trim().toLowerCase()]);
     return indexed.filter(({ row, fields, text }) =>
       (!query || text.includes(query)) && active.every(([id, term]) => fields[id]?.includes(term)) &&
+      (!review || row.state === "pending" || (row.included && (!row.category || row.category === "Uncategorized"))) &&
       (category === "all" || row.category === category) && (linkedId === null || row.id === linkedId) &&
-      (include === "all" || row.included === (include === "in" ? 1 : 0)) &&
+      (include === "all" || (countReason(row) === null) === (include === "in")) &&
       (ccyFilter === "all" || row.original_currency === ccyFilter) &&
       (fileFilter === "all" || (row.filename ?? UNTRACKED) === fileFilter)
     ).map(({ row }) => row);
-  }, [indexed, search, filters, isJoint, category, linkedId, include, ccyFilter, fileFilter]);
+  }, [indexed, search, filters, isJoint, category, linkedId, review, include, ccyFilter, fileFilter]);
 
   // Match the rendered typeface and cell padding. Stop measuring as soon as
   // one description reaches the wrapping limit, even for a large import.
@@ -268,6 +294,7 @@ export default function Transactions({ onChanged }: { onChanged?: () => void } =
       {
         accessorKey: "date",
         header: "Date",
+        sortDescFirst: true,
         size: 100,
         minSize: 76,
         cell: (c) => <span style={{ color: "var(--fl-muted)", fontVariantNumeric: "tabular-nums" }}>{c.getValue<string>()}</span>,
@@ -358,9 +385,9 @@ export default function Transactions({ onChanged }: { onChanged?: () => void } =
         accessorKey: "included",
         header: "Raw",
         enableSorting: false,
-        size: 52,
-        minSize: 44,
-        maxSize: 72,
+        size: 84,
+        minSize: 76,
+        maxSize: 120,
         cell: (c) => {
           const row = c.row.original;
           if (isBrowserDemo) return row.included ? 'Yes' : 'No';
@@ -396,6 +423,7 @@ export default function Transactions({ onChanged }: { onChanged?: () => void } =
     onColumnSizingChange: setColumnSizing,
     columnResizeMode: "onChange",
     enableColumnResizing: true,
+    enableSortingRemoval: false,
     initialState: { pagination: { pageIndex: 0, pageSize: 100 } },
     getPaginationRowModel: getPaginationRowModel(),
     getCoreRowModel: getCoreRowModel(),
@@ -404,6 +432,20 @@ export default function Transactions({ onChanged }: { onChanged?: () => void } =
 
   const visible = table.getRowModel().rows;
   const leafColumns = table.getVisibleLeafColumns();
+
+  function columnFilter({ id, columnDef }: Column<Transaction>) {
+    const value = filters[id] ?? '';
+    // Keep the mobile month picker, unless a more specific desktop date is active.
+    const month = mobile && id === 'date' && (!value || /^\d{4}-\d{2}$/.test(value));
+    return <input key={id} type={month ? 'month' : 'text'} className="ledger-column-filter"
+      aria-label={`Search ${columnDef.header} column`} placeholder={mobile ? String(columnDef.header) : 'Filter'}
+      value={value}
+      onChange={event => {
+        const term = event.target.value;
+        setFilters(current => ({ ...current, [id]: term }));
+      }}
+      onDragStart={event => event.stopPropagation()} />;
+  }
 
   // Move to the target position, including the last column.
   const moveColumn = (to: string) => {
@@ -427,13 +469,15 @@ export default function Transactions({ onChanged }: { onChanged?: () => void } =
   };
 
   return (
-    // minmax(0,1fr) caps the single column at the container width so a wide table
-    // scrolls inside its own card instead of stretching the whole page (grid items
-    // default to min-width:auto, which would otherwise grow to the table's width).
     <div className="ledger-page">
       {mutationError && <p role="alert" className="calm-error">{mutationError}</p>}<header style={{ display: "grid", gap: 12 }}>
-        <h1 style={{ fontWeight: 800, letterSpacing: "-0.03em", fontSize: 24, margin: 0 }}>Transactions</h1>
-        <p style={{ margin: 0, color: "var(--fl-muted)", fontSize: 13 }}>Review categories and classifications in this ledger. “Raw” preserves the original inclusion flag. Pending rows, transfers and card payments are not counted in spending or income even when that flag is checked. Other classifications keep actual spending included.</p>
+        <div className="ledger-heading"><h1 className="sr-only">Ledger</h1>
+          <span>{loaded ? rows.length.toLocaleString()+' transactions' : 'Loading…'}</span>
+          {(search || category!=='all' || include!=='all' || ccyFilter!=='all' || fileFilter!=='all' || Object.values(filters).some(Boolean)) &&
+            <button className="calm-button secondary" onClick={()=>{setSearch('');setCategory('all');setFilters({});setInclude('all');setCcyFilter('all');setFileFilter('all');if(params.size)setParams({});}}>Clear filters</button>}
+        </div>
+        {filters.date && <div>Dates matching {filters.date}</div>}
+        {review && <div className="calm-actions"><span>Pending and uncategorized transactions</span><button className="calm-button secondary" onClick={() => { const next = new URLSearchParams(params); next.delete("review"); setParams(next); }}>Clear review filter</button></div>}
         {linkedId !== null && <div className="calm-actions"><span>Reviewing transaction {linkedId} from Home.</span><button type="button" className="calm-button secondary" onClick={() => { const next = new URLSearchParams(params); next.delete('transaction_id'); setParams(next); }}>Show all transactions</button></div>}
         <div className="ledger-toolbar">
           <input type="search" aria-label="Search transactions" placeholder="Search…" value={search} onChange={(e) => setSearch(e.target.value)} style={pill} />
@@ -442,9 +486,9 @@ export default function Transactions({ onChanged }: { onChanged?: () => void } =
             {categories.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
           <select aria-label="Filter by inclusion" value={include} onChange={(e) => setInclude(e.target.value as IncludeFilter)} style={pill}>
-            <option value="all">All</option>
-            <option value="in">Raw included</option>
-            <option value="out">Raw excluded</option>
+            <option value="all">All statuses</option>
+            <option value="in">Counted in totals</option>
+            <option value="out">Excluded from totals</option>
           </select>
           <select aria-label="Filter by original currency" value={ccyFilter} onChange={(e) => setCcyFilter(e.target.value)} style={pill}>
             <option value="all">Any currency</option>
@@ -459,10 +503,10 @@ export default function Transactions({ onChanged }: { onChanged?: () => void } =
                 : <option key={f} value={f}>{f}</option>,
             )}
           </select>
-          {!isBrowserDemo && <Link to="/import" style={{ ...pill, textDecoration: "none", fontWeight: 700, color: "var(--brand-accent)", display: "inline-flex", alignItems: "center" }}>
-            + Import
-          </Link>}
         </div>
+        {mobile && <div className="ledger-mobile-filters" role="group" aria-label="Column filters">
+          {leafColumns.map(columnFilter)}
+        </div>}
       </header>
 
       <datalist id="hf-categories">
@@ -510,10 +554,34 @@ export default function Transactions({ onChanged }: { onChanged?: () => void } =
           <span>Page {table.getState().pagination.pageIndex + 1} of {table.getPageCount()}</span>
           <button className="calm-button secondary" disabled={!table.getCanNextPage()} onClick={() => table.nextPage()}>Next</button>
         </nav>}
+        {!loaded ? <p role="status">Loading transactions…</p> : loadFailed ? <p role="alert">Could not load transactions. Reopen Ledger to try again.</p> :
+        mobile ? <div className="ledger-mobile">
+          {!visible.length && <p>No transactions match these filters.</p>}
+          {visible.map(r=>{
+            const t = r.original;
+            const field = (key:string) => {
+              const cell = r.getAllCells().find(c=>c.column.id===key);
+              return cell && flexRender(cell.column.columnDef.cell,cell.getContext());
+            };
+            return <details key={t.id} open={linkedId===t.id || undefined}>
+              <summary>
+                <b>{t.description}</b><strong><Money value={t.amount} colored rateMissing={t.rate_stale}/></strong>
+                <span>{t.date} · {isJoint && t.person+' · '}{t.category}</span>
+                <small>{countReason(t) ? 'Excluded · '+countReason(t) : 'Counted'}</small>
+              </summary>
+              <div className="ledger-fields">
+                <label>Category{field('category')}</label>
+                <label>Classification{field('classification')}</label>
+                {t.original_currency!==currency && <div>Original amount {field('original')}</div>}
+                <div>Include before classification rules {field('included')}</div>
+              </div>
+            </details>;
+          })}
+        </div> :
         <div className="ledger-scroll" tabIndex={0} role="region" aria-label="Transaction table">
-          <table style={{ width: table.getTotalSize(), borderCollapse: "collapse", tableLayout: "fixed", fontSize: 14 }}>
+          <table style={{ width: table.getTotalSize(), minWidth: "100%", borderCollapse: "collapse", tableLayout: "fixed", fontSize: 14 }}>
             <colgroup>
-              {leafColumns.map((col) => <col key={col.id} style={{ width: col.getSize() }} />)}
+              {leafColumns.map((col) => <col key={col.id} data-field={col.id} style={{ width: col.getSize() }} />)}
             </colgroup>
             <thead>
               {table.getHeaderGroups().map((hg) => (
@@ -524,7 +592,7 @@ export default function Transactions({ onChanged }: { onChanged?: () => void } =
                     const right = h.column.id === "amount";
                     return (
                       <th
-                        key={h.id}
+                        key={h.id} data-field={h.column.id}
                         tabIndex={0}
                         title="Drag to reorder, or focus and press Alt + Left or Right"
                         draggable
@@ -562,11 +630,7 @@ export default function Transactions({ onChanged }: { onChanged?: () => void } =
                             {flexRender(h.column.columnDef.header, h.getContext())}<span aria-hidden>{dir === 'asc' ? '▲' : dir === 'desc' ? '▼' : ''}</span>
                           </button> : <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{flexRender(h.column.columnDef.header, h.getContext())}</span>}
                         </span>
-                        <input type="text" className="ledger-column-filter"
-                          aria-label={`Search ${h.column.columnDef.header} column`} placeholder="Filter"
-                          value={filters[h.column.id] ?? ""}
-                          onChange={event => setFilters(current => ({ ...current, [h.column.id]: event.target.value }))}
-                          onDragStart={event => event.stopPropagation()} />
+                        {columnFilter(h.column)}
                         {h.column.getCanResize() && (
                           <div
                             role="separator"
@@ -613,14 +677,14 @@ export default function Transactions({ onChanged }: { onChanged?: () => void } =
                   >
                     {r.getVisibleCells().map((cell) => (
                       <td
-                        key={cell.id}
+                        key={cell.id} data-field={cell.column.id}
                         style={{
                           padding: "8px 10px", height: 40,
                           borderBottom: "1px solid var(--fl-line)", borderRight: "1px solid var(--fl-line)",
                           overflow: "hidden", whiteSpace: "nowrap",
                         }}
                       >
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        {cell.column.id === 'classification' ? <details className="ledger-class"><summary>{countReason(r.original) ? 'Excluded · '+countReason(r.original) : 'Counted in totals'}</summary>{flexRender(cell.column.columnDef.cell, cell.getContext())}</details> : flexRender(cell.column.columnDef.cell, cell.getContext())}
                       </td>
                     ))}
                   </tr>
@@ -631,7 +695,7 @@ export default function Transactions({ onChanged }: { onChanged?: () => void } =
           {visible.length === 0 && (
             <p style={{ color: "var(--fl-muted)", padding: 24, textAlign: "center" }}>No transactions match these filters.</p>
           )}
-        </div>
+        </div>}
       </section>
     </div>
   );

@@ -7,7 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from modules import database as db
 from modules.paths import bundle_dir
 from backend.api import analysis, budgets, categories, events, fx, goals, imports, insights, networth, overview, people, recurring, transactions, vendors
-from backend.api import home, intake, planning, sources
+from backend.api import dashboard, home, intake, planning, sources
 
 # Bundled, read-only resources: the project root in dev, PyInstaller's extraction
 # dir in the frozen exe. Both keep web/dist and docs at the same relative paths.
@@ -49,6 +49,7 @@ def create_app() -> FastAPI:
     app.include_router(people.router, prefix="/api")
     app.include_router(transactions.router, prefix="/api")
     app.include_router(overview.router, prefix="/api")
+    app.include_router(dashboard.router, prefix="/api")
     app.include_router(home.router, prefix="/api")
     app.include_router(budgets.router, prefix="/api")
     app.include_router(recurring.router, prefix="/api")

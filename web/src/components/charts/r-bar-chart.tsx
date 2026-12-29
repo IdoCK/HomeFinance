@@ -45,8 +45,8 @@ export function BarChartR({
   const colored = colorize(series);
   const [domainMin, domainMax] = zeroBaselineDomain(series.flatMap((s) => s.values));
   const rows = labels.map((x, i) => {
-    const row: Record<string, string | number> = { x };
-    for (const s of colored) row[s.name] = s.values[i] ?? 0;
+    const row: Record<string, string | number | null> = { x };
+    for (const s of colored) row[s.name] = s.values[i] ?? null;
     return row;
   });
 
@@ -88,7 +88,7 @@ export function BarChartR({
           <Tooltip cursor={{ fill: "var(--fl-line)", fillOpacity: 0.35 }} content={<LedgerTooltip valueFormat={valueFormat} />} />
           {colored.map((s) => (
             <Bar key={s.name} dataKey={s.name} name={s.name} fill={s.color} radius={horizontal ? [0, 4, 4, 0] : [4, 4, 0, 0]} {...chartMotion}>
-              {s.values.map((value, i) => <Cell key={i} className={value < 0 ? "reverse" : undefined} />)}
+              {s.values.map((value, i) => <Cell key={i} className={value != null && value < 0 ? "reverse" : undefined} />)}
             </Bar>
           ))}
         </BarChart>
@@ -110,7 +110,7 @@ export function BarChartR({
           {labels.map((lab, i) => (
             <tr key={lab}>
               <th scope="row">{monthLabel(lab)}</th>
-              {colored.map((s) => <td key={s.name}>{valueFormat(s.values[i] ?? 0)}</td>)}
+              {colored.map((s) => <td key={s.name}>{s.values[i] == null ? "Unavailable" : valueFormat(s.values[i])}</td>)}
             </tr>
           ))}
         </tbody>

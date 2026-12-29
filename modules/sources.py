@@ -248,7 +248,7 @@ def _apply_provider_result(source,result):
             latest=c.execute('SELECT MAX(date) FROM balance_snapshots WHERE account_id=?',(int(mapped),)).fetchone()[0]
             previous=c.execute('SELECT balance,currency FROM balance_snapshots WHERE account_id=? AND date=?',(int(mapped),as_of)).fetchone()
             current_date=str(current['updated_at'] or '')[:10]
-            applied=as_of>=max(latest or '',current_date)
+            applied=as_of<=date.today().isoformat() and as_of>=max(latest or '',current_date)
             c.execute('''INSERT INTO source_balance_history(source_id,external_id,account_id,report_date,balance,currency,
                          received_at,applied_current,previous_current_balance,previous_current_updated_at,
                          previous_snapshot_balance,previous_snapshot_currency) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)''',
@@ -259,6 +259,8 @@ def _apply_provider_result(source,result):
                              ON CONFLICT(account_id,date) DO UPDATE SET balance=excluded.balance,currency=excluded.currency''',
                           (int(mapped),as_of,amount,balance['currency']))
                 c.execute('UPDATE accounts SET balance=?,updated_at=? WHERE id=?',(amount,as_of+'T00:00:00',int(mapped)))
+                c.execute("INSERT OR REPLACE INTO balance_origins(account_id,date,source) VALUES (?,?, 'connected')",
+                          (int(mapped),as_of))
                 updated_balances+=1
             else:
                 historical_balances+=1

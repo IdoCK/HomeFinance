@@ -1,3 +1,4 @@
+import { useViewState } from '@/lib/view-state';
 import { PersonaName } from "@/components/period-motion";
 import { changeSection } from "@/lib/section-motion";
 import { PeriodFrame, usePeriodResult } from "@/components/period-motion";
@@ -20,11 +21,12 @@ import { Loading } from "@/components/loading";
 import { FinancialUnavailable } from "@/components/financial-unavailable";
 
 const CARD: React.CSSProperties = { padding: 16 };
-const MAX_LINES = 8; // one per palette color; busier than this is unreadable
+const MAX_LINES = 4;
 
 function ExploreTab({ personId, filters }: { personId?: number; filters: AnalysisFilters }) {
   const { currency } = useCurrency();
-  const [rollup, setRollup] = useState(false);
+  const lineLimit = Math.max(MAX_LINES, filters.categories?.length ?? 0);
+  const [rollup, setRollup] = useViewState('analysis:rollup',false);
   const { data: trend, clock, receive } = usePeriodResult<CategoryTrend>(JSON.stringify([filters,rollup]), JSON.stringify([personId,currency]));
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -55,12 +57,12 @@ function ExploreTab({ personId, filters }: { personId?: number; filters: Analysi
         ) : (
           <LineChart
             labels={trend.months}
-            series={trend.series.slice(0, MAX_LINES).map((s) => ({ name: s.name, values: s.values, total: s.total }))}
+            series={trend.series.slice(0, lineLimit).map((s) => ({ name: s.name, values: s.values, total: s.total }))}
           />
         )}
-        {trend && trend.series.length > MAX_LINES && (
+        {trend && trend.series.length > lineLimit && (
           <div style={{ marginTop: 8, fontSize: 11.5, color: "var(--fl-muted)" }}>
-            Showing the {MAX_LINES} biggest categories. Use the Categories filter to focus on others.
+            Showing the {lineLimit} biggest categories. Use the Categories filter to focus on others.
           </div>
         )}
       </section>
@@ -84,12 +86,11 @@ function ComingSoon({ what }: { what: string }) {
 export default function Analysis() {
   const { personId, label, persona } = usePersona();
   const [options, setOptions] = useState<FilterOptions | null>(null);
-  const [filters, setFilters] = useState<AnalysisFilters>({});
-  const [tab, setTab] = useState("explore");
+  const [filters, setFilters] = useViewState<AnalysisFilters>('analysis:'+persona,{});
+  const [tab, setTab] = useViewState('analysis:tab',"explore");
 
   useEffect(() => {
     let alive = true;
-    setFilters({}); // persona switch resets filters (categories/events are per-person)
     getFilterOptions(personId)
       .then((o) => alive && setOptions(o))
       .catch(() => alive && setOptions({ months: [], categories: [], events: [] }));
@@ -108,7 +109,11 @@ export default function Analysis() {
         <Loading rows={4} />
       ) : (
         <>
-          <FilterBar options={options} value={filters} onChange={setFilters} />
+          <details className="filter-panel frosted-card">
+            <summary>Filters · {Object.values(filters).some(value=>Array.isArray(value)?value.length:!!value) ? 'Custom selection' : 'All dates and categories'}</summary>
+            <FilterBar options={options} value={filters} onChange={setFilters} />
+            <button className="calm-button secondary" onClick={()=>setFilters({})}>Clear all filters</button>
+          </details>
           <Tabs value={tab} onValueChange={next => changeSection(() => setTab(next))}>
             <TabsList>
               <TabsTrigger value="explore">Explore</TabsTrigger>
@@ -124,7 +129,7 @@ export default function Analysis() {
             <TabsContent value="people" style={{ marginTop: 12 }}>
               {persona === "joint"
                 ? <PeopleTab filters={filters} />
-                : <ComingSoon what="Switch to the Joint view to compare both people." />}
+                : <ComingSoon what="Switch to Household to compare both people." />}
             </TabsContent>
           </Tabs>
         </>

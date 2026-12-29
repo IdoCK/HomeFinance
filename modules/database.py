@@ -5,6 +5,7 @@ machine except the anonymized summaries sent for AI insights (see ai_insights.py
 """
 
 import json
+import math
 import sqlite3
 from datetime import datetime, date
 from pathlib import Path
@@ -203,6 +204,12 @@ def init_db():
                 date        TEXT NOT NULL,          -- ISO YYYY-MM-DD
                 balance     REAL NOT NULL,          -- positive magnitude, like accounts.balance
                 UNIQUE(account_id, date)            -- one snapshot per account per day (upsert)
+            );
+
+            -- Keep the original snapshots table intact for older portable databases.
+            CREATE TABLE IF NOT EXISTS balance_origins (
+                account_id INTEGER NOT NULL, date TEXT NOT NULL, source TEXT NOT NULL,
+                PRIMARY KEY (account_id, date)
             );
 
             -- Per-category monthly spending budget (Wave 3). person_id NULL =
@@ -797,20 +804,16 @@ def delete_goal(goal_id):
 # ---- accounts / net worth -------------------------------------------------
 
 def add_account(person_id, name, kind, is_asset, balance, currency="USD"):
-    """Create an account and write an initial snapshot dated today. Returns id."""
-    now = datetime.now().isoformat(timespec="seconds")
+    """An empty opening value means no observation yet. Zero is a real balance."""
     with get_conn() as conn:
         cur = conn.execute(
             """INSERT INTO accounts(person_id, name, kind, is_asset, balance, updated_at, currency)
                VALUES (?,?,?,?,?,?,?)""",
-            (person_id, name, kind, int(bool(is_asset)), float(balance), now, currency),
+            (person_id, name, kind, int(bool(is_asset)), 0, "", currency),
         )
         aid = cur.lastrowid
-        conn.execute(
-            """INSERT INTO balance_snapshots(account_id, date, balance, currency) VALUES (?,?,?,?)
-               ON CONFLICT(account_id, date) DO UPDATE SET balance=excluded.balance""",
-            (aid, date.today().isoformat(), float(balance), currency),
-        )
+        if balance is not None:
+            _record_balance(conn, aid, date.today().isoformat(), balance, "manual")
         return aid
 
 
@@ -823,40 +826,78 @@ def get_account(account_id):
 
 
 def list_accounts(person_id="all"):
-    """person_id: int for one person, None for shared, 'all' for the household."""
+    """Read the latest dated amount, including for old backfills with a stale current cache."""
+    where, args = "", [date.today().isoformat()]
+    if person_id is None:
+        where = "WHERE a.person_id IS NULL"
+    elif person_id != "all":
+        where = "WHERE a.person_id=?"
+        args.append(person_id)
     with get_conn() as conn:
-        if person_id == "all":
-            rows = conn.execute("SELECT * FROM accounts ORDER BY is_asset DESC, name")
-        elif person_id is None:
-            rows = conn.execute(
-                "SELECT * FROM accounts WHERE person_id IS NULL ORDER BY name")
-        else:
-            rows = conn.execute(
-                "SELECT * FROM accounts WHERE person_id=? ORDER BY name", (person_id,))
-        return [dict(r) for r in rows]
+        rows = conn.execute(f"""
+            SELECT a.*, s.date AS balance_date, s.balance AS latest, s.currency AS latest_currency,
+                   COALESCE(o.source, 'legacy') AS balance_source
+            FROM accounts a LEFT JOIN balance_snapshots s ON s.account_id=a.id AND s.date=(
+                SELECT MAX(date) FROM balance_snapshots WHERE account_id=a.id AND date<=?)
+            LEFT JOIN balance_origins o ON o.account_id=a.id AND o.date=s.date
+            {where} ORDER BY a.is_asset DESC, a.name""", args)
+        accounts = []
+        for row in rows:
+            account = dict(row)
+            latest, currency = account.pop("latest"), account.pop("latest_currency")
+            if latest is not None:
+                account["balance"] = latest if currency == account["currency"] else None
+            elif not account["updated_at"]:
+                account["balance"] = None
+            accounts.append(account)
+        return accounts
+
+
+def _record_balance(conn, account_id, day, balance, source):
+    """Update history and the current cache inside the caller's transaction."""
+    if date.fromisoformat(day).isoformat() != day or day > date.today().isoformat():
+        raise ValueError("Use a valid date through today")
+    if not math.isfinite(float(balance)):
+        raise ValueError("Invalid balance")
+    account = conn.execute("SELECT currency FROM accounts WHERE id=?", (account_id,)).fetchone()
+    if not account:
+        raise LookupError("Account not found")
+    if source == "statement":
+        previous = conn.execute("""
+            SELECT s.balance, o.source FROM balance_snapshots s
+            LEFT JOIN balance_origins o USING(account_id, date)
+            WHERE s.account_id=? AND s.date=?""", (account_id, day)).fetchone()
+        if previous and (previous["source"] != "statement" or previous["balance"] == balance):
+            return False
+    conn.execute(
+        """INSERT INTO balance_snapshots(account_id, date, balance, currency) VALUES (?,?,?,?)
+           ON CONFLICT(account_id, date) DO UPDATE SET balance=excluded.balance, currency=excluded.currency""",
+        (account_id, day, float(balance), account["currency"]))
+    conn.execute("INSERT OR REPLACE INTO balance_origins(account_id,date,source) VALUES (?,?,?)",
+                 (account_id, day, source))
+    conn.execute(
+        """UPDATE accounts SET balance=?, updated_at=? WHERE id=? AND NOT EXISTS
+           (SELECT 1 FROM balance_snapshots WHERE account_id=? AND date>? AND date<=?)""",
+        (float(balance), day + "T00:00:00", account_id, account_id, day, date.today().isoformat()))
+    return True
+
+
+def record_statement_balance(conn, account_id, snapshot_date, balance):
+    return _record_balance(conn, account_id, snapshot_date, balance, "statement")
+
+
+def update_balances(entries, day):
+    with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        for account_id, value in entries:
+            _record_balance(conn, account_id, day, value, "manual")
 
 
 def write_snapshot(account_id, snap_date, balance):
-    """Upsert one snapshot (UNIQUE per account+day; same day overwrites)."""
-    with get_conn() as conn:
-        account = conn.execute("SELECT currency FROM accounts WHERE id=?", (account_id,)).fetchone()
-        if account is None:
-            raise ValueError("Account not found")
-        conn.execute(
-            """INSERT INTO balance_snapshots(account_id, date, balance, currency) VALUES (?,?,?,?)
-               ON CONFLICT(account_id, date) DO UPDATE SET balance=excluded.balance,
-                   currency=excluded.currency""",
-            (account_id, snap_date, float(balance), account["currency"]),
-        )
+    update_balances([(account_id, balance)], snap_date)
 
 
 def update_account_balance(account_id, balance, snapshot_date=None):
-    """Set the current balance and record a snapshot (today unless a date given,
-    e.g. a statement's ending-balance date)."""
-    now = datetime.now().isoformat(timespec="seconds")
-    with get_conn() as conn:
-        conn.execute("UPDATE accounts SET balance=?, updated_at=? WHERE id=?",
-                     (float(balance), now, account_id))
     write_snapshot(account_id, snapshot_date or date.today().isoformat(), balance)
 
 
@@ -881,6 +922,7 @@ def transactions_for_file(person_id, file_hash):
 def delete_account(account_id):
     """Delete an account and its snapshots (cascade in app logic)."""
     with get_conn() as conn:
+        conn.execute("DELETE FROM balance_origins WHERE account_id=?", (account_id,))
         conn.execute("DELETE FROM balance_snapshots WHERE account_id=?", (account_id,))
         conn.execute("DELETE FROM accounts WHERE id=?", (account_id,))
 
@@ -888,8 +930,9 @@ def delete_account(account_id):
 def get_snapshots(person_id="all"):
     """Snapshots tagged with their account's is_asset (and person_id), scoped by
     view. Feeds analytics.net_worth_trend, which needs is_asset per snapshot."""
-    q = ("SELECT s.account_id, s.date, s.balance, s.currency, a.currency AS account_currency, a.is_asset, a.person_id "
-         "FROM balance_snapshots s JOIN accounts a ON a.id=s.account_id")
+    q = ("SELECT s.account_id, s.date, s.balance, s.currency, a.currency AS account_currency, a.is_asset, a.person_id, o.source "
+         "FROM balance_snapshots s JOIN accounts a ON a.id=s.account_id "
+         "LEFT JOIN balance_origins o ON o.account_id=s.account_id AND o.date=s.date")
     with get_conn() as conn:
         if person_id == "all":
             rows = conn.execute(q + " ORDER BY s.date")

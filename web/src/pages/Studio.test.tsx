@@ -19,6 +19,7 @@ vi.mock("@/lib/api", () => ({
 }));
 
 import Studio from "./Studio";
+import { addChart } from "@/lib/chart-store";
 
 beforeEach(() => {
   localStorage.clear();
@@ -34,6 +35,20 @@ beforeEach(() => {
   getCategoryTrend.mockResolvedValue({ months: [], series: [] });
 });
 afterEach(() => vi.clearAllMocks());
+
+test("requests this calendar month and hides a fallback month's category share", async () => {
+  addChart({id: "share", metric: "category_share", kind: "donut", title: "My mix", months: 3});
+  getOverview.mockResolvedValueOnce({month: "1999-01", by_category: {Stale: 400}, series: [
+    {month: "1999-01", net: 300, complete: true},
+  ]});
+  render(<Studio />);
+  const now = new Date();
+  expect(getOverview).toHaveBeenCalledWith(expect.objectContaining({
+    month: now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0"),
+  }));
+  await waitFor(() => expect(boardOf()).toHaveTextContent("No category spending recorded this month."));
+  expect(boardOf()).not.toHaveTextContent("Stale");
+});
 
 test("shows the plain-English spec sentence and updates it as controls change", async () => {
   render(<Studio />);

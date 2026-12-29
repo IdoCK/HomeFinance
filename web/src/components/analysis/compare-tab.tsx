@@ -40,7 +40,7 @@ export function CompareTab({ personId, filters }: { personId?: number; filters: 
       <section className="frosted-card" style={{ padding: 14, display: "flex", flexWrap: "wrap", gap: 14, alignItems: "center" }}>
         <div role="group" aria-label="Comparison" style={{ display: "inline-flex", flexWrap: "wrap", maxWidth: "100%", gap: 6 }}>
           <Pill active={preset === "weekdays_weekends"} onClick={() => setPreset("weekdays_weekends")}>Weekdays vs weekends</Pill>
-          <Pill active={preset === "month_vs_month"} onClick={() => setPreset("month_vs_month")}>This vs last month</Pill>
+          <Pill active={preset === "month_vs_month"} onClick={() => setPreset("month_vs_month")}>Latest two months</Pill>
         </div>
         <div role="group" aria-label="Measure" style={{ display: "inline-flex", flexWrap: "wrap", maxWidth: "100%", gap: 6, marginLeft: "auto" }}>
           <Pill active={metric === "spend"} onClick={() => setMetric("spend")}>Total</Pill>

@@ -33,8 +33,8 @@ afterEach(() => { setBudget.mockClear(); deleteBudget.mockClear(); });
 
 test("renders budgeted categories", async () => {
   render(<Budgets />);
-  await waitFor(() => expect(screen.getByText("Groceries")).toBeInTheDocument());
-  expect(screen.getByText("Rent")).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("rowheader", {name:"Groceries"})).toBeInTheDocument());
+  expect(screen.getByRole("rowheader", {name:"Rent"})).toBeInTheDocument();
 });
 
 test("shows the household roll-up hero with budgeted vs spent and unbudgeted", async () => {
@@ -47,18 +47,29 @@ test("shows the household roll-up hero with budgeted vs spent and unbudgeted", a
 
 test("editing a cap calls setBudget", async () => {
   render(<Budgets />);
-  await waitFor(() => expect(screen.getByText("Groceries")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole("rowheader", {name:"Groceries"})).toBeInTheDocument());
+  await userEvent.click(screen.getByRole('button', {name:'Edit Groceries budget'}));
   const cap = screen.getByDisplayValue("400");
   await userEvent.clear(cap);
+  await userEvent.tab();
+  expect(setBudget).not.toHaveBeenCalled();
+  expect(screen.getByText('Save budget')).toBeDisabled();
   await userEvent.type(cap, "500");
   await userEvent.tab();
+  expect(setBudget).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByText('Save budget'));
   expect(setBudget).toHaveBeenCalledWith({ personId: 1, category: "Groceries", amount: 500, currency: 'USD' });
 });
 
 test("removing a budget calls deleteBudget", async () => {
   render(<Budgets />);
-  await waitFor(() => expect(screen.getByText("Groceries")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole("rowheader", {name:"Groceries"})).toBeInTheDocument());
+  await userEvent.click(screen.getByRole('button', {name:'Edit Groceries budget'}));
   const remove = screen.getAllByRole("button", { name: /remove/i });
   await userEvent.click(remove[0]);
+  expect(deleteBudget).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByText('Confirm removal'));
   expect(deleteBudget).toHaveBeenCalledWith(1);
+  await userEvent.click(await screen.findByRole('button',{name:'Undo'}));
+  expect(setBudget).toHaveBeenCalledWith({personId:1, category:'Groceries', amount:400, currency:'USD'});
 });

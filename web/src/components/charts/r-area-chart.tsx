@@ -14,7 +14,7 @@ import { useId } from "react";
 import { formatMoney } from "@/components/money";
 import { LedgerTooltip, firstPartialIndex, kCompact, zeroBaselineDomain } from "./chart-kit";
 
-export type AreaPoint = { label?: string; value: number };
+export type AreaPoint = { label?: string; value: number | null };
 
 /** Recharts replacement for the hand-rolled AreaChart: the Frosted-Ledger
  *  cash-flow signature (gradient fill + 45° hatch overlay + stroked line) with a

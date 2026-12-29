@@ -211,8 +211,14 @@ def compare(
     kw = _filters(date_from=date_from, date_to=date_to, day_type=day_type, dow=dow,
                   months=months, categories=categories,
                   event=_event(person_id, event_id))
+    # Preserve the ledger's observed coverage before narrowing to a category.
+    # Otherwise the last grocery purchase would end the month for groceries.
+    dates = [t["date"][:10] for t in txns if t.get("date")]
     txns = _filtered_money_rows(txns, kw)
     f = require_money(txns, display)
+    calendar = {k: v for k, v in kw.items() if k in ("months", "dow", "day_types", "event")}
+    if dates:
+        calendar["date_range"] = (date_from or min(dates), date_to or max(dates))
 
     if preset == "month_vs_month":
         present = sorted({(t.get("date") or "")[:7] for t in txns if t.get("date")})
@@ -225,7 +231,7 @@ def compare(
         group_a = {"label": "Weekdays", "day_types": ["weekday"]}
         group_b = {"label": "Weekends", "day_types": ["weekend"]}
 
-    df = analytics.compare(txns, group_a, group_b, metric="spend")
+    df = analytics.compare(txns, {**calendar, **group_a}, {**calendar, **group_b}, metric="spend")
     records = [] if df.empty else df.to_dict("records")
     val_key = "per_day" if metric == "per_day" else "total"
 

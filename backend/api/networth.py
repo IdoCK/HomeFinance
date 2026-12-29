@@ -1,14 +1,14 @@
-from datetime import date as _date
+from datetime import date as _date, timedelta
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 
 from modules import recurring as recurring_review
 from modules import database as db
 from modules import analytics
 from modules import fx
 from backend.schemas import (
-    AccountCreate, AccountBalanceUpdate, AccountSnapshotCreate, PopulateFromStatements,
+    AccountCreate, AccountBalanceUpdate, AccountSnapshotCreate, BalanceBatch, PopulateFromStatements,
 )
 
 router = APIRouter(prefix="/networth", tags=["networth"])
@@ -45,20 +45,57 @@ def _summary(accounts):
             "net": None if assets is None or debts is None else assets - debts}
 
 
-def _trend(scope):
-    snapshots = [{**s, "balance": (None if s.get("currency") != s.get("account_currency") else
-                                  fx.to_base(s["balance"], s.get("currency", "USD"), s["date"]))}
-                 for s in db.get_snapshots(scope)]
-    # Carry forward each account's latest dated value, including missing rates.
-    # Dropping an unresolved snapshot would falsely retain an older balance.
-    latest = {}
-    result = []
-    for day in sorted({s["date"] for s in snapshots}):
-        for snapshot in snapshots:
-            if snapshot["date"] == day:
-                latest[snapshot["account_id"]] = snapshot
-        result.append({"date": day, **_summary(list(latest.values()))})
-    return result
+def _dated_values(scope):
+    today = _date.today().isoformat()
+    for s in db.get_snapshots(scope):
+        if s["date"] > today:
+            continue
+        value = (fx.to_base(s["balance"], s["currency"], s["date"])
+                 if s["currency"] == s["account_currency"] else None)
+        yield {**s, "balance": value}
+
+
+def _trend(scope, observations=None):
+    # Snapshots arrive in date order. Same-day changes form one point.
+    latest, points = {}, {}
+    for s in _dated_values(scope) if observations is None else observations:
+        latest[s["account_id"]] = s
+        points[s["date"]] = {"date": s["date"], **_summary(latest.values())}
+    return list(points.values())
+
+
+def _monthly(accounts, observations, factor, today):
+    """One as-of view per calendar month. Never insert inferred observations."""
+    if not accounts:
+        return []
+    start = _date.fromisoformat(observations[0]["date"]) if observations else today
+    month = start.replace(day=1)
+    latest, months, cursor = {}, [], 0
+    while month <= today:
+        following = (month.replace(day=28) + timedelta(days=4)).replace(day=1)
+        end = min(following - timedelta(days=1), today).isoformat()
+        while cursor < len(observations) and observations[cursor]["date"] <= end:
+            point = observations[cursor]
+            latest[point["account_id"]] = point
+            cursor += 1
+        rows = []
+        for account in accounts:
+            seen = latest.get(account["id"])
+            recorded = seen["date"] if seen else None
+            # For the open month use the same valuation as the live summary.
+            base = account["balance"] if end == today.isoformat() else seen and seen["balance"]
+            status = ("missing" if not recorded else "unavailable" if base is None or factor is None
+                      else "outdated" if recorded[:7] != end[:7] else "current")
+            rows.append({"id": account["id"], "balance": _money(base, factor),
+                         "date": recorded, "status": status,
+                         "source": (seen.get("source") or "legacy") if seen else None})
+        # A new account must not erase older history. Past periods show only
+        # balances known by then and disclose the missing accounts separately.
+        totals = _summary(accounts if end == today.isoformat() else latest.values())
+        months.append({"date": end, "accounts": rows,
+                       **{key: _money(value, factor) for key, value in totals.items()}})
+        month = following
+    return months
 
 
 @router.get("")
@@ -67,8 +104,10 @@ def get_networth(person_id: Optional[int] = None, display: str = "USD"):
     accounts = _accounts_to_base(db.list_accounts(scope))   # USD base
     f = fx.display_factor(display)
     summary = {k: _money(v, f) for k, v in _summary(accounts).items()}
+    observations = list(_dated_values(scope))
+    monthly = _monthly(accounts, observations, f, _date.today())
     trend = [{**p, **{k: _money(p[k], f) for k in ("assets", "liabilities", "net")}}
-             for p in _trend(scope)]
+             for p in _trend(scope, observations)]
     delta = (round(summary["net"] - trend[-2]["net"], 2)
              if len(trend) >= 2 and summary["net"] is not None and trend[-2]["net"] is not None else None)
 
@@ -95,8 +134,8 @@ def get_networth(person_id: Optional[int] = None, display: str = "USD"):
                       "rate_stale": a["rate_stale"] or f is None} for a in accounts]
 
     warnings = (["Some historical snapshots have a currency different from their account; verify those balances."]
-                if any(s.get("currency") != s.get("account_currency") for s in db.get_snapshots(scope)) else [])
-    return {"summary": summary, "delta": delta, "accounts": disp_accounts,
+                if any(s.get("currency") != s.get("account_currency") for s in observations) else [])
+    return {"summary": summary, "delta": delta, "accounts": disp_accounts, "monthly": monthly,
             "trend": trend, "split": split, "display_currency": display,
             "warnings": warnings,
             "rate_stale": f is None or any(a["rate_stale"] for a in accounts) or any(p["net"] is None for p in trend)}
@@ -104,43 +143,9 @@ def get_networth(person_id: Optional[int] = None, display: str = "USD"):
 
 @router.get("/projection")
 def projection(person_id: Optional[int] = None, display: str = "USD",
-               annual_return: float = 0.07, years: int = 10):
-    """Project net worth forward at an assumed annual return. `linear` ignores
-    returns (principal + average monthly savings); `compounding` grows at the
-    assumed rate. Average monthly savings is taken over complete months. Returns
-    no points when there's nothing to project (no net worth and no savings)."""
-    scope = _scope(person_id)
-    accounts = _accounts_to_base(db.list_accounts(scope))   # USD base
-    current_net = _summary(accounts)["net"]
-
-    txns = fx.base_txns(db.get_effective_transactions(person_id))
-    missing_rates = any(t.get("rate_stale") and t.get("included", 1) for t in txns)
-    sav = analytics.monthly_savings(txns)
-    if sav.empty:
-        avg = 0.0
-    else:
-        complete = sav[sav["complete"]]
-        base = complete if not complete.empty else sav
-        avg = float(base["savings"].mean())
-    if missing_rates:
-        avg = None
-
-    f = fx.display_factor(display)
-    if current_net is None or avg is None or f is None or (current_net == 0 and avg <= 0):
-        points = []
-    else:
-        points = [
-            {"month": p["month"], "linear": round(p["linear"] * f, 2),
-             "compounding": round(p["compounding"] * f, 2)}
-            for p in analytics.net_worth_projection(current_net, avg, annual_return, months=years * 12)
-        ]
-    return {
-        "annual_return": annual_return,
-        "monthly_savings": _money(avg, f),
-        "current_net": _money(current_net, f),
-        "points": points,
-        "rate_stale": missing_rates or current_net is None or f is None,
-    }
+               annual_return: float = Query(0.07, gt=-1, le=1), years: int = Query(10, ge=1, le=100)):
+    from modules.worth_projection import projection as calculate
+    return calculate(person_id=person_id, display=display, annual_return=annual_return, years=years)
 
 
 @router.get("/growth")
@@ -154,7 +159,13 @@ def growth(person_id: Optional[int] = None, display: str = "USD"):
     accounts = _accounts_to_base(db.list_accounts(scope))           # USD base
     current_net = _summary(accounts)["net"]                       # USD
 
-    trend = _trend(scope)
+    observations = list(_dated_values(scope))
+    first = {}
+    for point in observations:
+        first.setdefault(point["account_id"], point["date"])
+    # A newly tracked account is not investment growth.
+    comparable = max(first.values()) if first and len(first) == len(accounts) else None
+    trend = [p for p in _trend(scope, observations) if comparable and p["date"] >= comparable]
     g = analytics.net_worth_growth(trend) if all(p["net"] is not None for p in trend) else None
 
     # Annual expenses = average monthly spend over complete months × 12.
@@ -270,21 +281,33 @@ def account_imports(account_id: int):
                         for im in imports]}
 
 
+def _save_balances(entries, day):
+    if len(set(aid for aid, _ in entries)) != len(entries):
+        raise HTTPException(422, "Enter one balance per account")
+    try:
+        db.update_balances(entries, day)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, "Enter a valid balance and a date through today") from exc
+    return {"ok": True}
+
+
+@router.post("/balances")
+def save_balances(body: BalanceBatch):
+    return _save_balances([(row.account_id, row.balance) for row in body.balances], body.date)
+
+
 @router.post("/accounts/{account_id}/snapshot")
 def record_snapshot(account_id: int, body: AccountSnapshotCreate):
-    """Record a manual balance as of a date (investments, 401k, HSA…) and make it
-    the current balance — the old 'Record a balance as of a date' action."""
-    if db.get_account(account_id) is None:
-        raise HTTPException(404, "Account not found")
-    db.update_account_balance(account_id, body.balance, snapshot_date=body.date)
-    return {"ok": True}
+    return _save_balances([(account_id, body.balance)], body.date)
 
 
 @router.post("/accounts/{account_id}/populate-from-statements")
 def populate_from_statements(account_id: int, body: PopulateFromStatements):
     """Derive month-end balances from the chosen bank statements' running-balance
     column and record them as snapshots (the old 'Populate month-end balances from
-    statements'). Current balance is set to the most recent month-end. Returns the
+    statements'). Newer and same-day manual entries are preserved. Returns the
     number of month-end points recorded; 0 means none of the files carried a
     running balance (e.g. a credit-card feed)."""
     acct = db.get_account(account_id)
@@ -297,12 +320,11 @@ def populate_from_statements(account_id: int, body: PopulateFromStatements):
            for r in rows):
         raise HTTPException(422, "Statement balances must use the account's original currency")
     points = analytics.month_end_balances(rows)
-    for pt in points:
-        db.write_snapshot(account_id, pt["date"], pt["balance"])
-    if points:
-        last = points[-1]
-        db.update_account_balance(account_id, last["balance"], snapshot_date=last["date"])
-    return {"ok": True, "recorded": len(points)}
+    with db.get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        recorded = sum(db.record_statement_balance(conn, account_id, p["date"], p["balance"])
+                       for p in points if p["date"] <= _date.today().isoformat())
+    return {"ok": True, "recorded": recorded, "skipped": len(points) - recorded}
 
 
 @router.post("/accounts")
@@ -313,8 +335,7 @@ def create_account(body: AccountCreate):
 
 @router.patch("/accounts/{account_id}")
 def update_account(account_id: int, body: AccountBalanceUpdate):
-    db.update_account_balance(account_id, body.balance)
-    return {"ok": True}
+    return _save_balances([(account_id, body.balance)], _date.today().isoformat())
 
 
 @router.delete("/accounts/{account_id}")

@@ -11,6 +11,7 @@ function Probe() {
     <div>
       <span data-testid="label">{label}</span>
       <span data-testid="pid">{personId ?? "none"}</span>
+      <button onClick={() => setPersona("you")}>you</button>
       <button onClick={() => setPersona("spouse")}>spouse</button>
       <button onClick={() => setPersona("joint")}>joint</button>
     </div>
@@ -22,6 +23,9 @@ test("maps personas to person_id and recolors via --persona", async () => {
     ok: true, json: async () => [{ id: 7, name: "Ada" }, { id: 9, name: "Mara" }],
   }));
   render(<PersonaProvider><Probe /></PersonaProvider>);
+  expect(screen.getByTestId("pid")).toHaveTextContent("none");
+  expect(document.documentElement.dataset.persona).toBe("joint");
+  await userEvent.click(screen.getByText("you"));
 
   await waitFor(() => expect(screen.getByTestId("label")).toHaveTextContent("Ada"));
   expect(screen.getByTestId("pid")).toHaveTextContent("7");
@@ -42,8 +46,11 @@ test("resolves persona by name regardless of DB id order", async () => {
     ok: true, json: async () => [{ id: 1, name: "Abby" }, { id: 2, name: "Dom" }],
   }));
   render(<PersonaProvider><Probe /></PersonaProvider>);
+  expect(screen.getByTestId("pid")).toHaveTextContent("none");
+  expect(document.documentElement.dataset.persona).toBe("joint");
+  await userEvent.click(screen.getByText("you"));
 
-  // Default persona "you" must be Dom (id 2), NOT people[0] (Abby, id 1).
+  // Selected persona "you" must be Dom (id 2), NOT people[0] (Abby, id 1).
   await waitFor(() => expect(screen.getByTestId("label")).toHaveTextContent("Dom"));
   expect(screen.getByTestId("pid")).toHaveTextContent("2");
 

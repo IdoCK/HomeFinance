@@ -3,6 +3,13 @@ import { expect, test } from "vitest";
 import { BarChartR } from "./r-bar-chart";
 
 const labels = ["Groceries", "Transport"];
+
+test("missing values in the data table are distinct from zero", () => {
+  render(<BarChartR labels={["May", "June"]} series={[{name:"Rate", values:[0, null]}]} valueFormat={n => n+"%"} />);
+  const table = screen.getByRole("table");
+  expect(within(table).getByText("Unavailable")).toBeInTheDocument();
+  expect(within(table).getByText("0%")).toBeInTheDocument();
+});
 const series = [
   { name: "Weekdays", values: [120, 60], total: 180 },
   { name: "Weekends", values: [200, 30], total: 230 },

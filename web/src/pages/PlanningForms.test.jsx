@@ -41,13 +41,12 @@ test('security assumptions remain explicitly USD and empty optional fields save 
   await userEvent.click(screen.getByRole('button', { name: 'Save assumptions' }));
   await waitFor(() => expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ protected_cash: 200, monthly_income: 0, scenario_income_1: 0 }), expect.anything()));
 });
-test('check-in choices persist weekly/monthly, calm, notifications and refresh settings', async () => {
+test('check-in choices persist weekly/monthly, notifications and refresh settings', async () => {
   show(<ReviewPreferences />);
   await userEvent.selectOptions(await screen.findByLabelText('Check-in rhythm'), 'monthly');
-  await userEvent.click(screen.getByLabelText('Simplified Home with fewer details'));
   await userEvent.click(screen.getByLabelText('Check sources when Home opens'));
   await userEvent.click(screen.getByRole('button', { name: 'Save preferences' }));
-  await waitFor(() => expect(mocks.save).toHaveBeenCalledWith({ review_frequency: 'monthly', notifications: false, calm_home: true, refresh_on_open: true }, expect.anything()));
+  await waitFor(() => expect(mocks.save).toHaveBeenCalledWith({ review_frequency: 'monthly', notifications: false, refresh_on_open: true }, expect.anything()));
 });
 
 test('plan can edit a native purchase and deliberately match an existing transaction', async () => {

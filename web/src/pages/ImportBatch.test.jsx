@@ -54,7 +54,7 @@ test('invalid review values identify their specific field and statement row', as
   }
   await userEvent.selectOptions(screen.getByLabelText('Currency for invalid.csv row 1'), 'USD');
   expect(screen.getByLabelText('Currency for invalid.csv row 1')).not.toHaveAttribute('aria-invalid', 'true');
-  expect(screen.getByRole('button', { name: 'Import 1 reviewed rows' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Import 1 reviewed row' })).toBeDisabled();
 });
 
 
@@ -82,8 +82,8 @@ test('bulk review currency changes only selected rows in its explicit file scope
   await userEvent.click(screen.getByRole('button', { name: 'Review all files' }));
   const description = await screen.findByLabelText('Description for first.csv row 1');
   fireEvent.change(description, { target: { value: 'Reviewed groceries' } });
-  expect(screen.getByLabelText('Category for first.csv row 1')).toHaveAttribute('list', 'batch-categories');
-  expect(document.querySelector('#batch-categories option[value="Transport"]')).toBeInTheDocument();
+  await userEvent.selectOptions(screen.getByLabelText('Choose existing category for first.csv row 1'), 'Transport');
+  expect(screen.getByLabelText('Category for first.csv row 1')).toHaveValue('Transport');
   await userEvent.selectOptions(screen.getByLabelText('Currency scope'), 'first.csv');
   await userEvent.selectOptions(screen.getByLabelText('Review currency'), 'ILS');
   await userEvent.click(screen.getByRole('button', { name: /Apply currency to 1 selected row/ }));
@@ -92,4 +92,65 @@ test('bulk review currency changes only selected rows in its explicit file scope
   expect(screen.getByLabelText('Currency for second.csv row 1')).toHaveValue('GBP');
   expect(description).toHaveValue('Reviewed groceries');
   expect(screen.getByText(/Owner: Mara/)).toBeInTheDocument();
+});
+
+async function reviewTwoFiles(second) {
+  const batch = preview('first.csv', 1, 'USD');
+  batch.files.push(second);
+  mocks.parse.mockResolvedValueOnce(batch);
+  mocks.commit.mockClear().mockResolvedValue({ imported: 1, skipped_files: 0 });
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><ImportBatch /></MemoryRouter></QueryClientProvider>);
+  await userEvent.upload(screen.getByLabelText('Statement files'), ['first.csv', 'second.csv'].map(name => new File(['date,amount'], name, { type: 'text/csv' })));
+  await userEvent.click(screen.getByRole('button', { name: 'Review all files' }));
+  return screen.findByLabelText('Import second.csv row 1');
+}
+
+test('deselecting a whole file omits it from the commit and leaves spending exclusions intact', async () => {
+  const skip = await reviewTwoFiles(preview('second.csv', 2, 'USD').files[0]);
+  await userEvent.click(skip);
+  await userEvent.click(screen.getByLabelText('Include first.csv row 1 in spending'));
+  await userEvent.click(screen.getByLabelText('Import first.csv row 1'));
+  expect(screen.getByRole('button', { name: /Import 0 reviewed/ })).toBeDisabled();
+  await userEvent.click(screen.getByLabelText('Import first.csv row 1'));
+  await userEvent.click(screen.getByRole('button', { name: /Import 1 reviewed/ }));
+  await waitFor(() => expect(mocks.commit).toHaveBeenCalledWith([
+    expect.objectContaining({ preview_id: 'first.csv', rows: [expect.objectContaining({ included: false })] }),
+  ]));
+});
+
+test.each(['unknown', 'bank'])('skipped files with %s source and unresolved warnings do not block valid rows', async (source) => {
+  const second = preview('second.csv', 2, '').files[0];
+  const skip = await reviewTwoFiles({ ...second, source, warnings: ['Check statement type'] });
+  expect(screen.getByRole('button', { name: /Import 2 reviewed/ })).toBeDisabled();
+  await userEvent.click(skip);
+  expect(screen.getByRole('button', { name: /Import 1 reviewed/ })).toBeEnabled();
+  await userEvent.click(skip);
+  expect(screen.getByRole('button', { name: /Import 2 reviewed/ })).toBeDisabled();
+});
+
+test('long categories stay in a wrapping editor and save as a single category', async () => {
+  await reviewTwoFiles(preview('second.csv', 2, 'USD').files[0]);
+  const editor = screen.getByLabelText('Category for first.csv row 1');
+  const long = 'Household repairs and maintenance ' + 'x'.repeat(65);
+  await userEvent.click(editor);
+  expect(editor.tagName).toBe('TEXTAREA');
+  fireEvent.change(editor, { target: { value: long } });
+  expect(editor).toHaveFocus();
+  expect(editor).toHaveValue(long);
+  await userEvent.click(screen.getByRole('button', { name: /Import 2 reviewed/ }));
+  await waitFor(() => expect(mocks.commit.mock.calls[0][0][0].rows[0].category).toBe(long));
+});
+
+test('link a shared balance account without replacing the import key', async () => {
+  const batch = preview('bank.csv', 1, 'USD');
+  batch.files[0].balance_accounts = [{ id: 9, name: 'Joint', currency: 'USD', person_id: null }];
+  mocks.parse.mockResolvedValueOnce(batch);
+  mocks.commit.mockClear().mockResolvedValueOnce({ imported: 1, balances_recorded: 1 });
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><ImportBatch /></MemoryRouter></QueryClientProvider>);
+  await userEvent.upload(screen.getByLabelText('Statement files'), new File(['date,amount'], 'bank.csv', { type: 'text/csv' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Review all files' }));
+  await userEvent.selectOptions(await screen.findByLabelText('Balance account for bank.csv'), '9');
+  await userEvent.click(screen.getByRole('button', { name: /Import 1 reviewed/ }));
+  expect(await screen.findByRole('status')).toHaveTextContent('1 dated balance recorded');
+  expect(mocks.commit).toHaveBeenCalledWith([expect.objectContaining({ account_id: 9, account_key: 'checking' })]);
 });

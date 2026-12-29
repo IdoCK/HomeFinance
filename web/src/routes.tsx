@@ -12,7 +12,7 @@ function page(load: () => Promise<{ default: ComponentType }>) {
 
 const children: RouteObject[] = [
       { index: true, lazy: page(() => import("@/pages/MonthlyHome")) },
-      { path: "trends", lazy: page(() => import("@/pages/Overview")) },
+      { path: "trends", element: <Navigate to="/" replace /> },
       { path: "plan", lazy: page(() => import("@/pages/Plan")) },
       { path: "security", lazy: page(() => import("@/pages/Security")) },
       { path: "sources", lazy: page(() => import("@/pages/Sources")) },

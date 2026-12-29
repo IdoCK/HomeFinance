@@ -274,6 +274,39 @@ def monthly_budget(person_id, on, recurring, parents):
     return planned, missing_budgets, budgets
 
 
+def _recurring_dates(charge, today, through):
+    """Project a reviewed charge from its next estimate, including both endpoints."""
+    first = charge.get('next_expected') or charge.get('next_date')
+    if not first:
+        return
+    anchor = date.fromisoformat(str(first)[:10])
+    cadence = charge.get('cadence')
+    if cadence == 'weekly':
+        due = max(anchor, today + timedelta(days=(anchor - today).days % 7))
+        while due <= through:
+            yield due.isoformat()
+            due += timedelta(days=7)
+        return
+
+    step = {'monthly': 1, 'quarterly': 3, 'yearly': 12}.get(cadence)
+    if not step:
+        if today <= anchor <= through:
+            yield anchor.isoformat()
+        return
+    # Keep the original billing day after a short month, e.g. Jan 31 -> Feb 28 -> Mar 31.
+    elapsed = (today.year - anchor.year) * 12 + today.month - anchor.month
+    offset = max(0, elapsed // step) * step
+    while True:
+        years, month = divmod(anchor.month - 1 + offset, 12)
+        year, month = anchor.year + years, month + 1
+        due = date(year, month, min(anchor.day, calendar.monthrange(year, month)[1]))
+        if due > through:
+            return
+        if due >= today:
+            yield due.isoformat()
+        offset += step
+
+
 def build_plan(person_id=None, display='USD', as_of=None):
     today = as_of or date.today()
     on = today.isoformat()
@@ -297,9 +330,9 @@ def build_plan(person_id=None, display='USD', as_of=None):
     latest_transaction = max((r['date'] for r in current), default=None)
     transactions_fresh = latest_transaction is not None and (today-date.fromisoformat(latest_transaction)).days <= 7
     if latest_transaction is None:
-        assumptions.append('No transactions are recorded for the current month; comfortable spending and forecasts are unavailable until coverage is established.')
+        assumptions.append('No transactions are recorded for the current month. Forecasts need current transaction data.')
     elif not transactions_fresh:
-        assumptions.append('The newest transaction is more than 7 days old; refresh the spending picture before relying on comfortable spending or forecasts.')
+        assumptions.append('The newest transaction is more than 7 days old. Update transactions before relying on forecasts.')
     income, actual = analytics.signed_totals(current)
     try:
         recurring, matched = recurring_review.detect(rows, person_id, month)
@@ -313,10 +346,11 @@ def build_plan(person_id=None, display='USD', as_of=None):
     if missing_budgets:
         assumptions.append('Some budget amounts lack exchange rates; the monthly plan is incomplete.')
     obligations = []
+    through = today + timedelta(days=31)
     for r in recurring:
-        due = r.get('next_expected') or r.get('next_date')
-        if due and on <= str(due)[:10] <= (today+timedelta(days=31)).isoformat():
-            obligations.append(dict(id='recurring-'+r['vendor'],name=r['vendor'],amount=round(float(r.get('typical_amount',0) or 0)*factor,2),due_date=str(due)[:10],estimated=True))
+        for due in _recurring_dates(r, today, through):
+            obligations.append(dict(id=f"recurring-{r['vendor']}-{due}", name=r['vendor'],
+                amount=round(float(r.get('typical_amount') or 0)*factor, 2), due_date=due, estimated=True))
     ensure_schema()
     with db.get_conn() as c:
         flags = {r['account_id']:bool(r['accessible']) for r in c.execute('SELECT * FROM plan_liquidity')}
@@ -347,7 +381,7 @@ def build_plan(person_id=None, display='USD', as_of=None):
     if selected:
         assumptions.append('Accessible cash includes only the accounts you selected; it is not the sum of all savings or investments.')
         if not balances_fresh:
-            assumptions.append('An accessible balance is missing a financial date or is more than 7 days old; refresh balances before relying on comfortable spending or forecasts. Upload time is not the balance date.')
+            assumptions.append('An accessible balance is undated or more than 7 days old. Update the balance and its statement date before relying on forecasts.')
     expenses, expense_history, reserved_purchases, missing_expenses = [], [], 0.0, 0
     linked_ids = {e['linked_transaction_id'] for e in all_expenses if e['linked_transaction_id'] is not None}
     for e in all_expenses:
@@ -357,7 +391,7 @@ def build_plan(person_id=None, display='USD', as_of=None):
         public = {**e,'original_amount':e['amount'],'amount':None if base is None else round(base*factor,2),'display_currency':display,
                   'match_candidates':[dict(id=t['id'],date=t['date'],description=t['description'],amount=t['amount'],currency=t['currency'],person_id=t['person_id']) for t in raw if t['id'] not in linked_ids and _valid_match(e,t,person_id)] if e['status'] == 'planned' else []}
         (expenses if e['status'] == 'planned' else expense_history).append(public)
-        if e['status'] == 'planned' and e['due_date'] <= (today+timedelta(days=31)).isoformat():
+        if e['status'] == 'planned' and e['due_date'] <= through.isoformat():
             obligations.append(dict(id='expense-'+str(e['id']),name=e['name'],amount=None if base is None else round(base*factor,2),due_date=e['due_date'],estimated=False,past_due=e['due_date'] < on))
             if not e['budgeted'] and base is not None:
                 reserved_purchases += base
@@ -402,7 +436,9 @@ def build_plan(person_id=None, display='USD', as_of=None):
         candidate = dict(id=f'plan-{scope}-{month}',kind='plan',title='Give this month a little structure',body='A monthly category plan makes the weekly allowance useful. Start with the categories you want to plan.',action_label='Set a monthly plan',href='/plan',evidence=['No category budgets set for this view'])
     elif obligations:
         next_bill=obligations[0]
-        candidate=dict(id=f'obligation-{scope}-{next_bill["id"]}-{next_bill["due_date"]}',kind='prepare',title='A little room for what is coming',body=f'{next_bill["name"]} is {"estimated" if next_bill["estimated"] else "planned"} for {next_bill["due_date"]}. Review it alongside your other commitments.',action_label='Review upcoming spending',href='/plan',evidence=[next_bill['due_date'], 'Inferred from recorded charges' if next_bill['estimated'] else 'Entered by you'])
+        # Keep existing dismissal keys: recurring IDs already include the date.
+        bill_key = next_bill['id'] if next_bill['estimated'] else f"{next_bill['id']}-{next_bill['due_date']}"
+        candidate=dict(id=f'obligation-{scope}-{bill_key}',kind='prepare',title='A little room for what is coming',body=f'{next_bill["name"]} is {"estimated" if next_bill["estimated"] else "planned"} for {next_bill["due_date"]}. Review it alongside your other commitments.',action_label='Review upcoming spending',href='/plan',evidence=[next_bill['due_date'], 'Inferred from recorded charges' if next_bill['estimated'] else 'Entered by you'])
     if candidate:
         previous = actions.get(candidate['id'])
         if previous and (previous['mode']=='dismiss' or previous['until_date'] >= on):

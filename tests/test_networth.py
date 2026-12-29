@@ -121,7 +121,7 @@ class AccountsDB(unittest.TestCase):
     def test_update_balance_writes_snapshot(self):
         aid = db.add_account(1, "A", "checking", 1, 100)
         db.update_account_balance(aid, 150, snapshot_date="2025-02-01")
-        self.assertEqual(db.list_accounts(1)[0]["balance"], 150)
+        self.assertEqual(db.list_accounts(1)[0]["balance"], 100)  # the newer value wins
         dates = {s["date"] for s in db.get_snapshots("all")
                  if s["account_id"] == aid}
         self.assertIn("2025-02-01", dates)

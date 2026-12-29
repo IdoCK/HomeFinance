@@ -107,6 +107,28 @@ def test_drill_rows_leaf(client, seeded):
     assert d["rows"][0]["date"] >= d["rows"][1]["date"]
 
 
+def test_month_rates_use_covered_calendar_days_even_with_category_filter(client, people):
+    from modules import database as db
+    pid = people[0]["id"]
+    db.add_transactions(pid, [
+        dict(date=day, category=category, amount=-amount, description=category, source="card")
+        for day, category, amount in [
+            ("2025-05-01", "Transit", 20), ("2026-11-10", "Food", 300),
+            ("2026-12-04", "Food", 320), ("2026-12-16", "Transit", 5),
+        ]
+    ])
+    params = dict(person_id=pid, preset="month_vs_month", metric="per_day", categories="Food")
+    result = client.get("/api/analysis/compare", params=params).json()
+    assert [(b["label"], b["n_days"], b["per_day"]) for b in result["buckets"]] == [
+        ("2026-12", 16, 20), ("2026-11", 30, 10)
+    ]
+    assert (result["categories"][0]["a"], result["categories"][0]["b"]) == (20, 10)
+    clipped = client.get("/api/analysis/compare", params={
+        **params, "date_from": "2026-11-06", "date_to": "2026-12-10"
+    }).json()
+    assert [b["n_days"] for b in clipped["buckets"]] == [10, 25]
+
+
 def test_compare_month_vs_month(client, seeded):
     # Seeded spans 2026-04 and 2026-05. Bucket A = most recent month, B = previous.
     d = client.get("/api/analysis/compare",

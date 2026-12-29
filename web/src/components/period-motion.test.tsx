@@ -29,15 +29,15 @@ test("reaches zero before counting to the latest signed target during rapid mont
   const page = render(<Balance month="09" amount={120} />);
   const amount = () => Number(screen.getByRole("status").textContent);
   page.rerender(<Balance month="10" amount={400} />);
-  next(90);
+  next(40);
   expect(amount()).toBe(60);
   page.rerender(<Balance month="11" amount={-80} />);
   expect(amount()).toBe(60);
-  next(90);
+  next(40);
   expect(amount()).toBe(0);
-  next(125);
+  next(90);
   expect(amount()).toBe(-40);
-  next(125);
+  next(90);
   expect(amount()).toBe(-80);
 });
 
@@ -45,7 +45,7 @@ test("changing scope during an exit immediately discards the previous balance", 
   const next = animationFrames();
   const page = render(<Balance month="09" amount={100} />);
   page.rerender(<Balance month="10" amount={30} />);
-  next(75);
+  next(15);
   page.rerender(<Balance scope="personal" month="10" amount={13} />);
   expect(screen.getByRole("status")).toHaveTextContent("13");
   next(500);

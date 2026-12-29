@@ -19,6 +19,8 @@ class ReviewedFile(BaseModel):
     preview_id: str
     person_id: int
     account_key: Optional[str] = None
+    account_id: Optional[int] = Field(default=None, gt=0, strict=True)
+    skip_balance: bool = False
     rows: list[ReviewRow] = Field(max_length=intake.MAX_ROWS)
 
 

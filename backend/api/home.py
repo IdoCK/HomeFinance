@@ -5,7 +5,7 @@ FX reads are cached/offline only; missing values never become partial totals.
 """
 import calendar
 from collections import defaultdict
-from datetime import date
+from datetime import date, timedelta
 from typing import Literal, Optional
 
 from fastapi import APIRouter, HTTPException
@@ -51,6 +51,25 @@ def _category_values(rows, factor):
 def _included_rows(raw):
     return [{**t, 'native_amount': t['amount'], 'native_currency': t.get('currency') or 'USD'}
             for t in raw if t.get('included', 1) and t.get('date')]
+
+
+def _coverage_hints(rows, month, today, owner=None):
+    """Report observed dates only. Sparse activity cannot prove a statement is missing."""
+    on = today.isoformat()
+    current = month == on[:7]
+    if month > on[:7] or (not current and owner is None):
+        return []
+    dates = [row['date'] for row in rows if row['date'] <= on]
+    prefix = f'{owner}: ' if owner else ''
+    if not dates:
+        return [f'{prefix}No included transactions for {month}.']
+    if current:
+        first, last = min(dates), max(dates)
+        if last < (today - timedelta(days=7)).isoformat():
+            return [f'{prefix}Last recorded transaction was on {last}.']
+        if first > month + '-07':
+            return [f'{prefix}Recorded transactions start on {first}.']
+    return []
 
 
 @router.get('/category-history')
@@ -101,7 +120,7 @@ def _current_plan(raw, person_id, display, factor, today):
 
 @router.get('')
 def monthly_home(person_id: Optional[int] = None, month: Optional[str] = None,
-                 display: Literal['USD', 'ILS'] = 'USD', compact: bool = False):
+                 display: Literal['USD', 'ILS'] = 'USD', compact: bool = False, include_plan: bool = True):
     today = date.today()
     current_month = today.strftime('%Y-%m')
     if month is not None:
@@ -131,7 +150,10 @@ def monthly_home(person_id: Optional[int] = None, month: Optional[str] = None,
         comparison_day = min(today.day, calendar.monthrange(prior_year, prior_month)[1])
         previous = [t for t in previous if int(t['date'][8:10]) <= comparison_day]
         comparison_rows = [t for t in selected if int(t['date'][8:10]) <= comparison_day]
-    plan, remaining_plan, plan_status = _current_plan(raw, person_id, display, factor, today) if month == current_month else (None, None, 'historical_unavailable')
+    if month == current_month and include_plan:
+        plan, remaining_plan, plan_status = _current_plan(raw, person_id, display, factor, today)
+    else:
+        plan, remaining_plan, plan_status = None, None, 'historical_unavailable' if include_plan else 'omitted'
     summary = {**_actuals(selected, factor), 'plan': plan, 'remaining_plan': remaining_plan}
     # Retain the signed comparison required by Home without relabeling Plan's
     # authoritative clamped remainder or changing its existing calculation.
@@ -169,12 +191,38 @@ def monthly_home(person_id: Optional[int] = None, month: Optional[str] = None,
                   for t in sorted(cat_rows, key=lambda t: (t['date'], t['id']), reverse=True)]))
     categories.sort(key=lambda c: (c['spend'] is None, -(c['spend'] or 0), c['name']))
     split = None
-    if person_id is None and not compact:
-        split = [dict(person_id=p['id'], name=p['name'], **_actuals([t for t in selected if t.get('person_id') == p['id']], factor))
-                 for p in db.list_people()]
+    hints = []
+    if person_id is None:
+        by_owner = defaultdict(list)
+        for row in selected:
+            by_owner[row.get('person_id')].append(row)
+        split = []
+        for person in db.list_people():
+            rows = by_owner[person['id']]
+            split.append(dict(person_id=person['id'], name=person['name'], **_actuals(rows, factor)))
+            hints.extend(_coverage_hints(rows, month, today, person['name']))
+    else:
+        hints = _coverage_hints(selected, month, today)
+
+    # Seven days within the chosen period, centered near the current date.
+    first = date.fromisoformat(month + '-01')
+    last = first.replace(day=calendar.monthrange(first.year, first.month)[1])
+    start = min(max(first, today - timedelta(days=4)), last - timedelta(days=6))
+    week = [(start + timedelta(days=i)).isoformat() for i in range(7)]
+    activity = [t for t in raw if (t.get('date') or '')[:7] == month and
+                (t.get('included', 1) or t.get('state') == 'pending')]
+    activity.sort(key=lambda t: (t['date'], t['id']), reverse=True)
+    review = [t for t in activity if t.get('state') == 'pending' or
+              (t.get('category') or 'Uncategorized') == 'Uncategorized']
+    recent = [dict(id=t['id'], date=t['date'], person=t.get('person'), description=t['description'],
+                   label='Pending' if t.get('state') == 'pending' else t.get('category') or 'Uncategorized',
+                   amount=_money(t['amount'], factor))
+              for t in fx.base_txns((review or activity)[:3])]
     missing = sum(t['amount'] is None for t in selected)
     unc = [t for t in selected if (t.get('category') or 'Uncategorized') == 'Uncategorized' and _spend_row(t)]
-    comparison_valid = bool(previous) and bool(comparison_rows) and not any(t['amount'] is None for t in previous + comparison_rows) and factor is not None
+    prior = _actuals(previous, factor)
+    current_spend = summary['spend'] if comparison_rows is selected else _actuals(comparison_rows, factor)['spend']
+    comparison_valid = prior['spend'] is not None and current_spend is not None
     changes = sorted([dict(id=name, name=name, change=round((comparison_cats.get(name) or 0) - (prev_cats.get(name) or 0), 2))
                       for name in set(comparison_cats) | set(prev_cats)] if comparison_valid else [],
                      key=lambda c: (-abs(c['change']), c['name']))
@@ -183,13 +231,15 @@ def monthly_home(person_id: Optional[int] = None, month: Optional[str] = None,
         person_id=person_id, months=sorted(set(available_months + [month, current_month])),
         summary=summary, plan_status=plan_status, series=series, categories=categories, changes=changes,
         comparison_month=_shift(month, -1),
-        comparison=dict(**_actuals(previous, factor), basis='same_elapsed_days' if month == current_month else 'recorded_months',
+        comparison=dict(**prior, current_spend=current_spend, basis='same_elapsed_days' if month == current_month else 'recorded_months',
                         through_day=comparison_day),
         composition='unavailable' if summary['spend'] is None else
             'signed' if any(c['spend'] is not None and c['spend'] < 0 for c in categories) else 'composition',
-        split=split, uncategorized=dict(count=len(unc), amount=_actuals(unc, factor, False)['spend']),
+        # Retain the nullable legacy field without a second, unreviewed detection pass.
+        split=split, fixed=None, week=week, recent=recent,
+        review_count=len(review), uncategorized=dict(count=len(unc), amount=_actuals(unc, factor, False)['spend']),
         display_rate_missing=factor is None,
-        coverage=dict(status=status, complete=None, transaction_count=len(selected), missing_rates=missing,
+        coverage=dict(status=status, complete=None, hints=hints, transaction_count=len(selected), missing_rates=missing,
             excluded_count=sum(t['date'][:7] == month and not t.get('included', 1) for t in raw),
             first_transaction=min((t['date'] for t in selected), default=None),
             last_transaction=max((t['date'] for t in selected), default=None),

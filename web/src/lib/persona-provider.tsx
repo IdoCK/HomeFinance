@@ -1,15 +1,15 @@
 import { flushSync } from "react-dom";
-import { allowsMotion, createClock, PersonaClock } from "@/components/period-motion";
+import { allowsMotion, createClock, PersonaClock, EXIT_MS, ENTER_MS } from "@/components/period-motion";
 import { collectPersonaReads } from "./persona-reads";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getPeople, type Person } from "./api";
 import { PERSONA_NAMES, resolvePersonaPerson } from './persona-identity';
-import { isBrowserDemo } from './browser-demo';
+
 import { PersonaContext, personaFill, personaSolid, type PersonaKey } from "./persona-context";
 
 export function PersonaProvider({ children }: { children: React.ReactNode }) {
   const [people, setPeople] = useState<Person[]>([]);
-  const initialPersona = isBrowserDemo ? 'joint' : 'you';
+  const initialPersona = 'joint';
   const [persona, commitPersona] = useState<PersonaKey>(initialPersona);
 
   const [selectedPersona, selectPersona] = useState<PersonaKey>(initialPersona);
@@ -50,7 +50,7 @@ export function PersonaProvider({ children }: { children: React.ReactNode }) {
     }
     setSwitching(true);
     root.dataset.personaSwitch = "out";
-    await animate(0, 145);
+    await animate(0, EXIT_MS);
     if (signal.aborted) return;
     // A document-wide snapshot freezes painting while the ledger loads. Let
     // both edges of the rail settle first, including interrupted switches.
@@ -82,7 +82,7 @@ export function PersonaProvider({ children }: { children: React.ReactNode }) {
       end();
       if (!signal.aborted) {
         root.dataset.personaSwitch = "in";
-        await animate(1, 220);
+        await animate(1, ENTER_MS);
         if (!signal.aborted) {
           delete root.dataset.personaSwitch;
           transition.current = null;
@@ -119,7 +119,7 @@ export function PersonaProvider({ children }: { children: React.ReactNode }) {
     [youPerson?.name, spousePerson?.name],
   );
 
-  const label = persona === "joint" ? "Joint" : persona === "you" ? names.you : names.spouse;
+  const label = persona === "joint" ? "Household" : persona === "you" ? names.you : names.spouse;
 
   const value = useMemo(
     () => ({ persona, selectedPersona, switching, setPersona, personId, people, label, names }),

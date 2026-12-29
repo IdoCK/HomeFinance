@@ -1,0 +1,64 @@
+html:has(dialog.mix-dialog[open]) {
+  overflow: hidden;
+}
+
+html:has(dialog.mix-dialog[open][data-gutter]) {
+  scrollbar-gutter: stable;
+}
+
+dialog.mix-dialog::backdrop { backdrop-filter: none; }
+
+.ls-mix .mix-actions,
+.mix-detail .mix-back {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ls-mix .mix-actions button,
+.mix-detail .mix-back {
+  min-width: 36px;
+  min-height: 36px;
+  justify-content: center;
+}
+
+.ls-mix .mix-empty {
+  margin: auto;
+  text-align: center;
+}
+
+.ls-mix .mix-note {
+  text-align: center;
+}
+
+.ls-ring circle[role=button] {
+  -webkit-tap-highlight-color: transparent;
+  outline: none;
+}
+
+/* SVG outlines use the whole circle's box, even for a tiny dashed slice. */
+.ls-ring circle[role=button]:focus-visible + .mix-focus {
+  stroke: var(--fl-ink);
+}
+
+@media (forced-colors: active) {
+  .ls-ring circle[role=button]:focus-visible + .mix-focus { stroke: Highlight; }
+}
+
+.ls-ring > div span {
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mix-content .mix-side {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+}
+
+@media (max-width: 640px) {
+  .mix-content .mix-side .ls-ring {
+    width: min(100%, 164px);
+  }
+}

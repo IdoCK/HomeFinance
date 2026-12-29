@@ -31,6 +31,35 @@ describe("summarize", () => {
 });
 
 describe("resolveChart", () => {
+  test("category totals and ranking come from the visible window", () => {
+    const r = resolveChart(spec({ metric: "category_trend", months: 2 }), {
+      ...sources, categoryTrend: {months: ["2026-04","2026-05","2026-06"], series: [
+        {name: "Travel", values: [1000, 10, 5], total: 1015},
+        {name: "Food", values: [5, 40, 100], total: 145},
+      ]},
+    });
+    if (r.shape !== "time") throw new Error("expected time");
+    expect(r.series.map(s => [s.name, s.total])).toEqual([["Food", 140], ["Travel", 15]]);
+  });
+
+  test("category share keeps the entire total when there are many categories", () => {
+    const by_category = Object.fromEntries(Array.from({length: 10}, (_, i) => ["Item " + i, i + 1]));
+    const r = resolveChart(spec({metric: "category_share"}), {
+      ...sources, overview: {...sources.overview!, by_category},
+    });
+    if (r.shape !== "category") throw new Error("expected categories");
+    expect(r.items).toHaveLength(8);
+    expect(r.items.at(-1)).toEqual({name:"Other", value:6});
+    expect(r.items.reduce((n,item) => n + item.value, 0)).toBe(55);
+  });
+
+  test("an unavailable rate remains distinct from zero", () => {
+    const base = sources.overview!;
+    const series = base.series.map((p,i) => ({...p, savings_rate: i === 0 ? null : 0}));
+    const r = resolveChart(spec({ metric: "savings_rate" }), {...sources, overview:{...base,series}});
+    if (r.shape !== "time") throw new Error("expected time");
+    expect(r.series[0].values).toEqual([null, 0, 0]);
+  });
   test("net: one series with a per-month partial flag", () => {
     const r = resolveChart(spec({ metric: "net" }), sources);
     expect(r.shape).toBe("time");

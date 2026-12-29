@@ -159,14 +159,19 @@ export const getTransferPairs = (personId?: number) =>
   apiGet<TransferPair[]>("/transactions/transfers", { person_id: personId });
 
 export type Budget = {
+  native_amount?: number;
+  currency?: Currency;
+  members?: { name: string; spent: number }[];
+  average?: number | null;
   id: number;
   person_id: number | null;
   category: string;
   amount: number;
   budget: number;
   spent: number;
-  expected_to_date: number;
-  projected_eom: number;
+  paced?: boolean;
+  expected_to_date: number | null;
+  projected_eom: number | null;
   pct: number;
   status: "on_track" | "ahead" | "over";
 };
@@ -186,6 +191,7 @@ export const getBudgetSummary = (p: { personId?: number; display?: Currency }) =
 
 export type RecurringCharge = {
   vendor: string;
+  owners?: Person[];
   category: string | null;
   cadence: "weekly" | "monthly" | "quarterly" | "yearly";
   kind: "fixed" | "variable";
@@ -271,14 +277,23 @@ export type Account = {
   is_asset: number;
   balance: number;
   updated_at: string;
-  original_balance?: number;
+  original_balance?: number | null;
   currency?: string;
 };
 
 export type NetWorthPoint = { date: string; assets: number; liabilities: number; net: number };
 export type NetWorthSplit = { person_id: number | null; name: string; net: number; assets: number; liabilities: number };
 
+export type MonthlyPosition = {
+  id: number;
+  date: string | null;
+  balance: number | null;
+  source: string | null;
+  status: 'current' | 'outdated' | 'missing' | 'unavailable';
+};
+export type WorthMonth = NetWorthPoint & { accounts: MonthlyPosition[] };
 export type NetWorthData = {
+  monthly?: WorthMonth[];
   summary: { assets: number; liabilities: number; net: number };
   delta: number | null;
   accounts: Account[];
@@ -291,6 +306,8 @@ export const getNetWorth = (p: { personId?: number; display?: Currency }) =>
 
 export type ProjectionPoint = { month: number; linear: number; compounding: number };
 export type NetWorthProjection = {
+  invested_balance?: number | null;
+  other_net?: number | null;
   annual_return: number;
   monthly_savings: number;
   current_net: number;
@@ -342,7 +359,7 @@ export type ReconciliationResult = {
 export const getReconciliation = (personId?: number) =>
   apiGet<ReconciliationResult>("/networth/reconcile", { person_id: personId });
 
-export const addAccount = (a: { personId?: number; name: string; kind: string; isAsset: boolean; balance: number; currency?: Currency }) =>
+export const addAccount = (a: { personId?: number; name: string; kind: string; isAsset: boolean; balance: number | null; currency?: Currency }) =>
   apiSend<{ ok: boolean; id: number }>("POST", "/networth/accounts", {
     person_id: a.personId, name: a.name, kind: a.kind, is_asset: a.isAsset, balance: a.balance, currency: a.currency ?? 'USD',
   });
@@ -365,7 +382,7 @@ export const recordAccountSnapshot = (id: number, date: string, balance: number)
   apiSend<{ ok: boolean }>("POST", `/networth/accounts/${id}/snapshot`, { date, balance });
 
 export const populateFromStatements = (id: number, fileHashes: string[]) =>
-  apiSend<{ ok: boolean; recorded: number }>("POST", `/networth/accounts/${id}/populate-from-statements`, { file_hashes: fileHashes });
+  apiSend<{ ok: boolean; recorded: number; skipped?: number }>("POST", `/networth/accounts/${id}/populate-from-statements`, { file_hashes: fileHashes });
 
 export type Category = { id: number; person_id?: number | null; name: string; keywords: string; parent?: string | null };
 export type Vendor = { id: number; person_id?: number | null; name: string; keywords: string };

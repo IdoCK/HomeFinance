@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
-const EXIT_MS = 180;
-const ENTER_MS = 250;
+export const EXIT_MS = 80;
+export const ENTER_MS = 180;
 
 export function allowsMotion() {
   return typeof window.matchMedia === "function" &&

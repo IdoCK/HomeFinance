@@ -13,18 +13,22 @@ export type HomeCategory = {
 export type MonthlyHomeData = {
   month: string; current_month: string; as_of: string; display_currency: Currency; person_id: number | null; months: string[];
   summary: HomeActuals & { plan: HomeMoney; remaining_plan: HomeMoney; plan_variance?: HomeMoney };
-  plan_status?: 'current' | 'missing' | 'rate_missing' | 'historical_unavailable';
+  plan_status?: 'current' | 'missing' | 'rate_missing' | 'historical_unavailable' | 'omitted';
   series: HomePeriod[]; categories: HomeCategory[];
   changes: { id: string; name: string; change: number }[];
   split: (HomeActuals & { person_id: number; name: string })[] | null;
+  fixed?: HomeMoney;
+  week?: string[];
+  review_count?: number;
+  recent?: { id: number; date: string; person: string; description: string; label: string; amount: HomeMoney }[];
   comparison_month: string; composition: 'unavailable' | 'signed' | 'composition';
-  comparison?: HomeActuals & { basis: 'same_elapsed_days' | 'recorded_months'; through_day: number | null };
+  comparison?: HomeActuals & { current_spend?: HomeMoney; basis: 'same_elapsed_days' | 'recorded_months'; through_day: number | null };
   uncategorized: { count: number; amount: HomeMoney }; display_rate_missing: boolean;
-  coverage: { status: 'empty' | 'in_progress' | 'unverified'; complete: null; transaction_count: number; missing_rates: number;
+  coverage: { hints?: string[]; status: 'empty' | 'in_progress' | 'unverified'; complete: null; transaction_count: number; missing_rates: number;
     excluded_count: number; first_transaction: string | null; last_transaction: string | null; note: string };
   plan_note: string;
 };
 
 export function getMonthlyHome({ personId, month, display }: { personId?: number; month?: string; display: Currency }) {
-  return apiGet<MonthlyHomeData>('/home', { person_id: personId, month, display, compact: 1 });
+  return apiGet<MonthlyHomeData>('/home', { person_id: personId, month, display, compact: 1, include_plan: 0 });
 }

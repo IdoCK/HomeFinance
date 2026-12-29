@@ -18,6 +18,8 @@ const ALL_KINDS: ChartKind[] = ["line", "area", "bar", "donut"];
 export default function Studio() {
   const { personId, label } = usePersona();
   const { currency } = useCurrency();
+  const today = new Date();
+  const month = String(today.getFullYear()) + "-" + String(today.getMonth() + 1).padStart(2, "0");
 
   // Sources — loaded once, shared by the live preview and every saved chart.
   const [overview, setOverview] = useState<Overview | null>(null);
@@ -26,11 +28,17 @@ export default function Studio() {
 
   useEffect(() => {
     let alive = true;
-    getOverview({ personId, display: currency }).then((d) => alive && setOverview(d)).catch(() => alive && setOverview(null));
+    setOverview(null);
+    setNetworth(null);
+    setCategoryTrend(null);
+    getOverview({ personId, display: currency, month }).then((d) => {
+      // The overview endpoint falls back to the last complete month if this one is empty.
+      if (alive) setOverview(d.month === month ? d : { ...d, by_category: {} });
+    }).catch(() => alive && setOverview(null));
     getNetWorth({ personId, display: currency }).then((d) => alive && setNetworth(d)).catch(() => alive && setNetworth(null));
     getCategoryTrend({ personId, display: currency }).then((d) => alive && setCategoryTrend(d)).catch(() => alive && setCategoryTrend(null));
     return () => { alive = false; };
-  }, [personId, currency]);
+  }, [personId, currency, month]);
 
   const sources = useMemo(() => ({ overview, networth, categoryTrend }), [overview, networth, categoryTrend]);
 

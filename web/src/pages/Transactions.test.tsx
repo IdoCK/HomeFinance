@@ -8,7 +8,7 @@ const getTransactions = vi.fn();
 const getTransferPairs = vi.fn();
 const classify = vi.hoisted(() => vi.fn().mockResolvedValue({}));
 vi.mock('@/lib/planning-api', () => ({ classify }));
-const scope = vi.hoisted(() => ({ personId: 1, currency: 'USD' }));
+const scope = vi.hoisted(() => ({ personId: 1 as number | undefined, currency: 'USD' }));
 const testPeople = vi.hoisted(() => [{ id: 1, name: 'Ada' }, { id: 2, name: 'Mara' }]);
 
 const ROWS = [
@@ -23,7 +23,7 @@ vi.mock("@/lib/currency", () => ({
 }));
 vi.mock("@/lib/persona", () => ({
   usePersona: () => ({
-    persona: "you", personId: scope.personId, label: "Ada",
+    persona: scope.personId == null ? "joint" : scope.personId === 1 ? "you" : "spouse", personId: scope.personId, label: "Ada",
     people: testPeople, setPersona: () => {},
   }),
 }));
@@ -36,6 +36,7 @@ vi.mock("@/lib/api", () => ({
 import Transactions from "./Transactions";
 
 beforeEach(() => {
+  localStorage.clear();
   scope.personId = 1; scope.currency = 'USD';
   getTransactions.mockResolvedValue(ROWS);
   getTransferPairs.mockResolvedValue([]);
@@ -45,6 +46,7 @@ afterEach(() => { updateTransaction.mockClear(); getTransactions.mockReset(); ge
 test("renders the persona's transactions", async () => {
   render(<Transactions />, { wrapper: MemoryRouter });
   await waitFor(() => expect(screen.getByText("Trader Joes")).toBeInTheDocument());
+  expect(screen.getByRole("heading", { level: 1, name: "Ledger" })).toHaveClass("sr-only");
   expect(screen.getByText("Paycheck")).toBeInTheDocument();
   expect(screen.getByText("Netflix")).toBeInTheDocument();
 });
@@ -101,8 +103,7 @@ test("toggling Included calls updateTransaction", async () => {
   const changed = vi.fn();
   render(<Transactions onChanged={changed} />, { wrapper: MemoryRouter });
   await waitFor(() => expect(screen.getByText("Trader Joes")).toBeInTheDocument());
-  const toggles = screen.getAllByRole("checkbox");
-  await userEvent.click(toggles[0]);
+  await userEvent.click(screen.getByLabelText("Include Trader Joes"));
   expect(updateTransaction).toHaveBeenCalledWith(1, { included: false });
   await waitFor(() => expect(changed).toHaveBeenCalled());
 });
@@ -287,6 +288,54 @@ test("description width tracks filtered text and clamps an old wide column prefe
   }
 });
 
+test.each([false, true])('column filters are always available and clear together (narrow: %s)', async narrow => {
+  scope.personId = undefined;
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: narrow })));
+  try {
+    render(<Transactions />, { wrapper: MemoryRouter });
+    await screen.findByText('Trader Joes');
+    expect(screen.queryByRole('button', { name: /more filters|hide filters/i })).toBeNull();
+    expect(screen.queryByText(/filter individual columns|the raw checkbox/i)).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Transaction table' }) !== null).toBe(!narrow);
+    for (const name of ['Date', 'Description', 'Person', 'Category', 'Amount', 'Original', 'Classification', 'Raw']) {
+      expect(screen.getByLabelText(`Search ${name} column`)).toBeVisible();
+    }
+    await userEvent.type(screen.getByLabelText('Search Original column'), 'ILS');
+    expect(screen.queryByText('Netflix')).toBeNull();
+    await userEvent.type(screen.getByLabelText('Search Description column'), 'pay');
+    expect(screen.getByText('No transactions match these filters.')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.getByLabelText('Search Original column')).toHaveValue('');
+    expect(screen.getByText('Netflix')).toBeVisible();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test('a desktop day filter survives the switch to cards and clears back to the month picker', async () => {
+  const media = Object.assign(new EventTarget(), { matches: false });
+  vi.stubGlobal('matchMedia', () => media);
+  try {
+    render(<Transactions />, { wrapper: MemoryRouter });
+    const date = () => screen.getByLabelText('Search Date column');
+    await screen.findByText('Trader Joes');
+    fireEvent.change(date(), { target: { value: '2026-05-02' } });
+    act(() => {
+      media.matches = true;
+      media.dispatchEvent(new Event('change'));
+    });
+    expect(date()).toHaveValue('2026-05-02');
+    expect(screen.queryByText('Netflix')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(date()).toHaveAttribute('type', 'month');
+    fireEvent.change(date(), { target: { value: '2026-05' } });
+    expect(screen.getByText('Netflix')).toBeVisible();
+    expect(screen.getByText('Trader Joes')).toBeVisible();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 test("searches displayed amounts and classifications and combines column filters", async () => {
   render(<Transactions />, { wrapper: MemoryRouter });
   await screen.findByText("Trader Joes");
@@ -304,4 +353,44 @@ test("searches displayed amounts and classifications and combines column filters
   expect(screen.getByText("Trader Joes")).toBeVisible();
   expect(screen.queryByText("Netflix")).toBeNull();
   expect(screen.queryByText("Paycheck")).toBeNull();
+});
+
+test('household and each person retain their column order and widths after switching and reopening', async () => {
+  scope.personId = undefined;
+  const { rerender, unmount } = render(<Transactions />, { wrapper: MemoryRouter });
+  const first = () => screen.getAllByRole('columnheader')[0];
+  const width = () => Number(screen.getByLabelText('Resize Date column').getAttribute('aria-valuenow'));
+  const resize = () => fireEvent.keyDown(screen.getByLabelText('Resize Date column'), { key: 'ArrowRight' });
+  const left = (name: RegExp) => fireEvent.keyDown(screen.getByRole('columnheader', { name }), { key: 'ArrowLeft', altKey: true });
+  const switchTo = async (personId?: number) => {
+    scope.personId = personId;
+    rerender(<Transactions />);
+    await screen.findByText('Trader Joes');
+  };
+  await screen.findByText('Trader Joes');
+  const initial = width();
+  left(/Person/);
+  left(/Person/);
+  resize();
+  expect(first()).toHaveTextContent('Person');
+  await switchTo(1);
+  expect(width()).toBe(initial);
+  left(/Description/);
+  resize();
+  resize();
+  await switchTo(2);
+  expect(first()).toHaveTextContent('Date');
+  expect(width()).toBe(initial);
+  await switchTo();
+  expect(first()).toHaveTextContent('Person');
+  expect(width()).toBe(initial + 10);
+  await switchTo(1);
+  expect(first()).toHaveTextContent('Description');
+  expect(width()).toBe(initial + 20);
+  unmount();
+  scope.personId = undefined;
+  render(<Transactions />, { wrapper: MemoryRouter });
+  await screen.findByText('Trader Joes');
+  expect(first()).toHaveTextContent('Person');
+  expect(width()).toBe(initial + 10);
 });

@@ -1,23 +1,26 @@
-import { PersonaName, holdingPersonaLayout } from "@/components/period-motion";
+import { useViewState } from '@/lib/view-state';
+import { PersonaName } from "@/components/period-motion";
 import { supportsSectionMotion } from "@/lib/section-motion";
 import { Count, PeriodFrame, usePeriodData } from "@/components/period-motion";
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ArrowRight, RefreshCw } from 'lucide-react';
+import { LayoutDashboard, ArrowLeft, ArrowRight, RefreshCw } from 'lucide-react';
 import { usePersona } from '@/lib/persona';
 import { useCurrency } from '@/lib/currency';
 import { apiGet } from '@/lib/api';
 import { pullSources } from '@/lib/planning-api';
 import { getMonthlyHome, type HomeMoney } from '@/lib/home-api';
-import { MonthlyComparison } from '@/components/home/monthly-comparison';
-import { allocateCategoryColors, HOME_CATEGORY_PALETTE, loadCategoryColors, saveCategoryColors } from '@/components/home/category-colors';
 import { isBrowserDemo } from '@/lib/browser-demo';
 import { shiftMonth } from '@/components/home/home-months';
 import { MonthPicker } from '@/components/home/month-picker';
-import { SpendingBreakdown } from '@/components/home/spending-breakdown';
-import { ChangeComparison } from '@/components/home/change-comparison';
+import { useDashboardChanges } from '@/components/home/use-dashboard-changes';
+import { DashboardEditor } from '@/components/home/dashboard-editor';
+import { layoutKey, getLayout, initialLayout, type SavedLayout } from '@/components/home/dashboard-layout';
+import { LedgerGrid, Headlines } from '@/components/home/ledger-grid';
 import './MonthlyHome.css';
+import './LedgerHome.css';
+import './Dashboard.css';
 
 function recordedDates(first: string | null, last: string | null) {
   const shortDate = (day: string) => new Date(day + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
@@ -26,24 +29,34 @@ function recordedDates(first: string | null, last: string | null) {
 }
 
 export default function MonthlyHome() {
-  const { personId, label } = usePersona();
+  const { personId, label, names, persona } = usePersona();
   const { currency } = useCurrency();
-  const [month, setMonth] = useState<string>();
+  const [month, setMonth] = useViewState<string | undefined>('month', undefined);
   const [slide, setSlide] = useState<{ from: string; to: string }>();
   const refreshed = useRef(false);
   const client = useQueryClient();
   const scope = personId ?? 'household';
+  const preferences = useQuery({
+    queryKey: layoutKey(personId), queryFn: () => getLayout(personId),
+    staleTime: isBrowserDemo ? Infinity : 60_000, gcTime: Infinity,
+  });
+  const [editing, edit] = useState<{owner: typeof scope; pie:boolean; saved:SavedLayout}>();
+  const layout = preferences.data?.layout ?? initialLayout;
+
+  const openEditor = (pie:boolean) => {
+    if (preferences.data) edit({owner:scope,pie,saved:preferences.data});
+  };
   const query = useQuery({
     queryKey: ['home', scope, month, currency],
     queryFn: () => getMonthlyHome({ personId, month, display: currency }),
     staleTime: 60_000,
     placeholderData: (previous, previousQuery) =>
-      (previousQuery?.queryKey[1] === scope || holdingPersonaLayout()) && previousQuery?.queryKey[3] === currency ? previous : undefined,
+      previousQuery?.queryKey[1] === scope && previousQuery?.queryKey[3] === currency ? previous : undefined,
   });
   const { data: settings } = useQuery({
     queryKey: ['planning', 'settings'],
     enabled: !isBrowserDemo,
-    queryFn: () => apiGet<{ refresh_on_open: boolean; calm_home: boolean }>('/planning/settings'),
+    queryFn: () => apiGet<{ refresh_on_open: boolean }>('/planning/settings'),
     staleTime: 30_000,
   });
   const pull = useMutation({ mutationFn: pullSources, onSuccess: () => client.invalidateQueries() });
@@ -54,17 +67,31 @@ export default function MonthlyHome() {
   const formatter = new Intl.NumberFormat('en-US', { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const money = (value: HomeMoney) => value == null ? 'Not available' : formatter.format(value);
   const { data, clock } = usePeriodData(query.data, query.data?.month ?? "", `${scope}:${currency}`);
-  const hasSeriesValues = data?.series.some(period => [period.income, period.spend, period.net, period.plan].some(value => value != null)) ?? false;
+  const ready = !!data && data.person_id === (personId ?? null) && !preferences.isPending;
+  const change = useDashboardChanges();
+  const sameOwner = change.variables?.owner === personId;
+  const saving = sameOwner && change.isPending;
+  const canEdit = !saving && ready && !!preferences.data && (persona == null || persona==='joint' || personId!=null);
+  useEffect(()=>{
+    if(!data || query.isPlaceholderData || data.person_id !== (personId ?? null)) return;
+    if (!month) client.setQueryData(['home',scope,data.month,currency],data);
+    const timer=setTimeout(()=>{
+      for (const offset of [-1,1]) {
+        const adjacent=shiftMonth(data.month,offset);
+        if(!data.months.includes(adjacent)) continue;
+        void client.prefetchQuery({
+          queryKey:['home',scope,adjacent,currency], staleTime:60000,
+          queryFn:()=>getMonthlyHome({personId,month:adjacent,display:currency}),
+        });
+      }
+    },320);
+    return ()=>clearTimeout(timer);
+  },[client,scope,data,query.isPlaceholderData,personId,currency,month]);
+  const hasSeriesValues = data?.series.some(period => [period.income, period.spend, period.net].some(value => value != null)) ?? false;
   const hasAnalyticalData = hasSeriesValues || (data?.coverage.transaction_count ?? 0) > 0;
-  const colors = useMemo(() => allocateCategoryColors(loadCategoryColors(), data?.categories.map(category => category.id) ?? []), [data?.categories]);
-  useEffect(() => { saveCategoryColors(colors); }, [colors]);
-  const categoryColor = (id: string) => HOME_CATEGORY_PALETTE[colors[id] ?? 0];
   const sourceResults = pull.data as { results?: { source_id: number; name: string; status: string; message: string }[]; running?: boolean } | undefined;
   const connected = (sourceResults?.results ?? []).filter(source => source.status !== 'manual');
   const failedSources = connected.filter(source => source.status !== 'ready');
-  const variance = data?.summary.plan_variance ?? data?.summary.remaining_plan;
-  const overPlan = variance != null && variance < 0;
-  const context = `${personId ?? 'household'}:${currency}:${data?.month ?? ''}`;
   const selectedMonth = month ?? data?.month;
   const chooseMonth = (next: string) => {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(next) || next === selectedMonth) return;
@@ -76,8 +103,8 @@ export default function MonthlyHome() {
   const nextMonth = selectedMonth && shiftMonth(selectedMonth, 1);
   const canNavigateTo = (period: string | undefined) => Boolean(period && (!isBrowserDemo || data?.months.includes(period)));
 
-  return <PeriodFrame clock={clock}><div className="monthly-home">
-    <header className="mh-header">
+  return <PeriodFrame clock={clock}><div className="monthly-home ls-home" data-persona={persona}>
+    <header className="mh-header ls-header">
       <div>
         <div className="mh-month-nav" role="group" aria-label="Month navigation">
           <button className="mh-month-arrow" type="button" aria-label="Previous month"
@@ -91,13 +118,26 @@ export default function MonthlyHome() {
             <ArrowRight strokeWidth={2.5} aria-hidden="true" />
           </button>
         </div>
-        <p className="mh-heading-context">
-          <span><PersonaName>{personId == null ? 'Household' : label}</PersonaName> · {currency}</span>
-          {data && <span role="status" className="mh-status">{query.isPlaceholderData ? 'Loading monthly activity…' : data.coverage.status === 'in_progress' ? 'Month in progress · recorded to date' : data.coverage.status === 'empty' ? 'No recorded activity' : 'Recorded history · coverage unverified'}</span>}
+
+        <p className="ls-sub" role="status">
+          <span className="ls-badge"><PersonaName>{personId == null ? 'Household' : label}</PersonaName></span>
+          {personId == null && names && <span className="ls-names">{names.you} &amp; {names.spouse}</span>}
+          <span>{currency}</span>
+          <span>{query.isPlaceholderData ? 'Updating…' : data && data.month === data.current_month
+            ? (new Date(Number(data.month.slice(0,4)), Number(data.month.slice(5)), 0).getDate() - Number(data.as_of.slice(-2))) + ' days left'
+            : data && data.month < data.current_month ? 'Past month' : ''}</span>
         </p>
       </div>
-      {!isBrowserDemo && <button className="mh-button mh-secondary" disabled={pull.isPending} onClick={() => pull.mutate()}><RefreshCw size={16} aria-hidden />{pull.isPending ? 'Checking sources…' : 'Pull latest'}</button>}
+      {ready && <Headlines data={data} layout={layout} money={money}/>}
+      <button type="button" className="db-edit" aria-label="Edit dashboard" disabled={!canEdit} onClick={()=>openEditor(false)} aria-haspopup="dialog">
+        <LayoutDashboard size={25} strokeWidth={1.7} aria-hidden/>
+      </button>
     </header>
+    {editing && editing.owner===scope && canEdit && <DashboardEditor label={label} data={data}
+      saved={editing.saved} pie={editing.pie} close={()=>edit(undefined)}/>}
+    {sameOwner && change.isError && <p className="mh-notice" role="alert">Dashboard change could not be saved. {change.error.message}
+      <button onClick={()=>change.reset()}>Dismiss</button></p>}
+    {preferences.isError && <p role="alert">Showing the default layout. <button onClick={()=>preferences.refetch()}>Retry saved dashboard</button></p>}
     {pull.isError && <p className="mh-notice" role="alert">The source check couldn’t finish. Your recorded information is still here. {!isBrowserDemo && <Link viewTransition={supportsSectionMotion()} to="/sources">Review source status</Link>}.</p>}
     {pull.isSuccess && <p className="mh-notice" role="status">
       {sourceResults?.running ? 'Another source check is already running. ' :
@@ -105,28 +145,17 @@ export default function MonthlyHome() {
         !connected.length ? 'No automatic sources are enabled. ' : 'Source check complete. '}
       <Link viewTransition={supportsSectionMotion()} to="/sources">{connected.length || sourceResults?.running ? 'Review sources' : 'Set up a source'}</Link>
     </p>}
-    {query.isPending && <p role="status" className="mh-panel">Loading your monthly activity…</p>}
+    {(query.isPending || preferences.isPending) && <p role="status" className="mh-panel">Loading your monthly activity…</p>}
     {query.isError && <div className="mh-panel" role="alert"><p>Your monthly information couldn’t load.</p><button className="mh-button" onClick={() => query.refetch()}>Try again</button></div>}
-    {data && <>
-      <div className="mh-summary" aria-label="Selected month summary">{([
-        ['Recorded income', data.summary.income, 'positive'], ['Actual spending', data.summary.spend, data.summary.spend == null || data.summary.spend === 0 ? '' : data.summary.spend < 0 ? 'positive' : 'negative'],
-        ['Income minus spending', data.summary.net, data.summary.net == null || data.summary.net === 0 ? '' : data.summary.net > 0 ? 'positive' : 'negative'], ['Monthly spending plan', data.summary.plan, 'plan'],
-      ] as const).map(([title, value, tone]) => (
-        <article key={title} className={`mh-summary-cell ${value == null ? '' : tone}`}>
-          <h3>{title}</h3>
-          <strong className={value == null ? 'mh-unavailable' : undefined}>{value == null ? money(null) : <Count value={value} format={money} />}</strong>
-          <p className={title === 'Monthly spending plan' && overPlan ? 'mh-over' : undefined}>
-            {title === 'Monthly spending plan' ?
-              data.summary.plan == null ? data.plan_status === 'rate_missing' ? 'Plan conversion unavailable' : 'No saved plan for this month'
-              : data.summary.spend == null || variance == null ? 'Actual activity unavailable'
-              : <><Count value={Math.abs(variance)} format={money} /> {overPlan ? 'above plan' : 'remaining'}</>
-            : title === 'Actual spending' ? value != null && value < 0 ? 'Refunds exceeded purchases' : 'Purchases minus refunds'
-            : title === 'Income minus spending' ? 'Net cash flow for the month'
-            : data.month === data.current_month ? 'Recorded to date' : 'Recorded in this month'}
-          </p>
-        </article>
-      ))}</div>
-      {!isBrowserDemo && !hasAnalyticalData && <div className="mh-empty-start"><div><h2>Start with your recorded activity</h2><p>Import a statement to see monthly comparisons and category detail. Files stay under your review before they become part of the ledger.</p></div>{!isBrowserDemo && <Link viewTransition={supportsSectionMotion()} className="mh-button" to="/import">Import statements</Link>}</div>}
+    {ready && <>
+      {!!data.coverage.hints?.length && <div className="db-hints" role="status">
+        {data.coverage.hints.map(h=><span key={h}>{h}</span>)}
+        {!isBrowserDemo && personId != null && <Link to="/import">Review statements</Link>}
+      </div>}
+      {hasAnalyticalData && <LedgerGrid key={scope} data={data} layout={layout} choose={chooseMonth} money={money}
+        change={canEdit ? next=>change.mutate({owner:personId,update:{revision:preferences.data!.revision,layout:next}}) : undefined}
+        editPie={canEdit?()=>openEditor(true):undefined}/>}
+      {!isBrowserDemo && !hasAnalyticalData && <div className="mh-empty-start"><div><h2>Start with your recorded activity</h2><p>{personId == null ? 'Choose a person to import a statement.' : 'Import a statement to see monthly comparisons and category detail.'}</p></div>{personId != null && <Link viewTransition={supportsSectionMotion()} className="mh-button" to="/import">Import statements</Link>}</div>}
       <div className="mh-coverage">
         {data.coverage.status === 'empty' ?
           <p>No recorded activity for this month and scope. Choose another month or person.</p> :
@@ -134,22 +163,13 @@ export default function MonthlyHome() {
             <summary><Count value={data.coverage.transaction_count} /> transactions · {recordedDates(data.coverage.first_transaction, data.coverage.last_transaction)} · Coverage details</summary>
             <p>{data.coverage.note}</p>
             {data.coverage.excluded_count > 0 && <p>Excluded transactions · {data.coverage.excluded_count}</p>}
-            {data.summary.plan != null && <p>The plan includes category budgets and recurring bills outside those budgets.</p>}
           </details>}
-        {data.summary.plan != null && !isBrowserDemo && <Link viewTransition={supportsSectionMotion()} to="/plan">View plan →</Link>}
         {(data.coverage.missing_rates > 0 || data.display_rate_missing) && <p className="mh-notice" role="status">{data.coverage.missing_rates > 0 ? `${data.coverage.missing_rates} counted rows need conversion rates. ` : ''}{data.display_rate_missing ? `The ${currency} display rate is unavailable. ` : ''}Affected totals remain unavailable. {!isBrowserDemo && <Link viewTransition={supportsSectionMotion()} to="/settings">Review exchange rates</Link>}.</p>}</div>
-      {hasAnalyticalData && <section className="mh-panel mh-comparison" aria-labelledby="mh-compare-title"><div className="mh-section-heading"><div><h2 id="mh-compare-title">Income and spending</h2></div><Link viewTransition={supportsSectionMotion()} to="/trends">Trends by month →</Link></div><MonthlyComparison series={data.series} currency={currency} money={value => money(value)} selectedMonth={data.month} onSelect={chooseMonth} />
-      </section>}
-      {data.categories.length > 0 && <section className="mh-panel" aria-labelledby="mh-categories-title"><div className="mh-section-heading"><div><h2 id="mh-categories-title">Where the spending went</h2></div>{!isBrowserDemo && <Link viewTransition={supportsSectionMotion()} to="/analysis">Full analysis →</Link>}</div>
-        {data.composition === 'signed' && <p className="mh-notice">Refunds exceed purchases in at least one category. Signed amounts preserve those credits; they are not a share of a whole.</p>}
-        <SpendingBreakdown key={context} data={data} money={money} color={categoryColor}
-          scope={personId == null ? 'Household' : label} />
-      </section>}
-      {hasAnalyticalData && <details className="mh-panel" open={!settings?.calm_home}>
-        <summary>Category changes</summary>
-        <ChangeComparison data={data} money={money} />
-      </details>}
     </>}
-    <footer className="mh-footer"><span>More ways to explore</span><Link viewTransition={supportsSectionMotion()} to="/trends">Trends</Link>{!isBrowserDemo && <Link viewTransition={supportsSectionMotion()} to="/analysis">Analysis</Link>}{!isBrowserDemo && <Link viewTransition={supportsSectionMotion()} to="/studio">Chart Studio</Link>}<Link viewTransition={supportsSectionMotion()} to="/transactions">Transaction ledger</Link>{!isBrowserDemo && <Link viewTransition={supportsSectionMotion()} to="/sources">Sources and refresh history</Link>}</footer>
+    {!isBrowserDemo && <footer className="mh-footer">
+      <button className="mh-button mh-secondary" disabled={pull.isPending} onClick={() => pull.mutate()}>
+        <RefreshCw size={16} aria-hidden />{pull.isPending ? 'Checking sources.' : 'Pull latest'}
+      </button><Link to="/sources">Sources</Link>
+    </footer>}
   </div></PeriodFrame>;
 }

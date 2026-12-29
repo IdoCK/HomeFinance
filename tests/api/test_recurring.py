@@ -66,3 +66,66 @@ def test_review_updates_estimates_by_owner_and_restores_without_editing_ledger(c
     mark('active', first)
     assert client.get('/api/recurring').json()['committed']['total'] == 20
     assert db.get_transactions() == rows
+
+
+def test_household_owners_follow_vendor_rules_reviews_and_display_currency(client, people):
+    from modules import database as db, fx
+    a, b = people
+    db.upsert_vendor("Studio", "studio,studioapp")
+    db.add_transactions(a['id'], _monthly("Studio Monthly", amount=-15))
+    db.add_transactions(b['id'], _monthly("StudioApp", amount=-25))
+    fx.set_display_rate('ILS', 4)
+
+    def charge(**params):
+        result = client.get('/api/recurring', params=params)
+        assert result.status_code == 200
+        item, = result.json()['charges']
+        return item
+
+    def mark(owner, status):
+        response = client.put('/api/recurring/review', json={
+            'vendor': 'Studio', 'person_id': owner['id'], 'status': status})
+        assert response.status_code == 200
+
+    combined = charge(display='ILS')
+    assert combined['monthly_cost'] == 160
+    assert combined['owners'] == [a, b]
+    assert charge(person_id=a['id'])['owners'] == [a]
+    mark(a, 'ended')
+    assert charge()['owners'] == [b]
+    assert charge()['monthly_cost'] == 25
+    mark(b, 'not_recurring')
+    assert not client.get('/api/recurring').json()['charges']
+    mark(a, 'active')
+    assert charge()['owners'] == [a]
+    assert charge()['monthly_cost'] == 15
+    assert [r['person_id'] for r in client.get('/api/recurring').json()['reviews']] == [b['id']]
+    mark(b, 'active')
+    assert charge(display='ILS') == combined
+
+
+def test_owners_exclude_refunds_excluded_rows_and_discretionary_purchases(client, people):
+    from modules import database as db, planning
+    a, b = people
+    db.add_transactions(a['id'], _monthly("Studio"))
+    db.add_transactions(b['id'], [
+        dict(_monthly("Studio", n=1)[0], included=0),
+        *_monthly("Studio", n=1, amount=10),
+        *_monthly("Studio", n=1, amount=-35),
+    ])
+    purchase = next(row for row in db.get_transactions(b['id']) if row['amount'] == -35)
+    planning.set_classification(purchase['id'], 'discretionary')
+    assert client.get('/api/recurring').json()['charges'][0]['owners'] == [a]
+
+
+def test_legacy_household_review_and_restore_still_apply_to_everyone(client, people):
+    from modules import database as db
+    for owner in people:
+        db.add_transactions(owner['id'], _monthly("Studio"))
+    vendor = client.get('/api/recurring').json()['charges'][0]['vendor']
+    for status in ('ended', 'active'):
+        response = client.put('/api/recurring/review', json={'vendor': vendor, 'status': status})
+        assert response.status_code == 200
+        data = client.get('/api/recurring').json()
+        assert len(data['reviews']) == (len(people) if status == 'ended' else 0)
+        assert bool(data['charges']) == (status == 'active')

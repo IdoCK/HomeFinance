@@ -42,7 +42,7 @@ test("preset and measure toggles refetch with new params", async () => {
   render(<CompareTab personId={1} filters={{}} />);
   await waitFor(() => expect(getCompare).toHaveBeenCalled());
 
-  fireEvent.click(screen.getByText("This vs last month"));
+  fireEvent.click(screen.getByText("Latest two months"));
   await waitFor(() =>
     expect(getCompare).toHaveBeenLastCalledWith(expect.objectContaining({ preset: "month_vs_month", metric: "spend" })),
   );

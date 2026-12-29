@@ -224,20 +224,38 @@ def budget_summary(transactions, budgets, parents=None, as_of=None):
     }
 
 
-def month_over_month_change(transactions):
-    """Per-category % change from the previous month to the latest month."""
-    pivot = spending_by_category_over_time(transactions)
-    if pivot.empty or len(pivot) < 2:
-        return {}
-    latest, prev = pivot.iloc[-1], pivot.iloc[-2]
+def monthly_category_comparison(transactions):
+    """Compare adjacent months over equivalent coverage, without individual dates."""
+    df = _df(transactions)
+    if df.empty:
+        return {}, None
+    last = df["date"].max()
+    current = last.to_period("M")
+    prior = current - 1
+    # A truncated first statement cannot establish the prior month's baseline.
+    if df["date"].min() > prior.start_time or str(prior) not in df["month"].values:
+        return {}, None
+    full = last.day == current.days_in_month
+    through = None if full else min(last.day, prior.days_in_month)
+    rows = df[df["month"].isin([str(current), str(prior)])]
+    if through is not None:
+        rows = rows[rows["date"].dt.day <= through]
+    basis = {"latest_month": str(current), "prior_month": str(prior),
+             "full_months": full, "through_day": through}
+    if rows["month"].nunique() < 2:
+        return {}, None
+    totals = _split(rows).groupby(["month", "category"])["spend"].sum().unstack(fill_value=0)
     changes = {}
-    for cat in pivot.columns:
-        p, l = prev.get(cat, 0), latest.get(cat, 0)
-        if p == 0:
-            changes[cat] = None if l == 0 else 100.0
-        else:
-            changes[cat] = (l - p) / p * 100
-    return changes
+    for cat in totals.columns:
+        before = float(totals.loc[str(prior), cat])
+        after = float(totals.loc[str(current), cat])
+        if before or after:
+            changes[cat] = (after - before) / before * 100 if before > 0 else None
+    return changes, basis
+
+
+def month_over_month_change(transactions):
+    return monthly_category_comparison(transactions)[0]
 
 
 # Description hints that a row is a money-move rather than spend/income.
@@ -497,18 +515,18 @@ def reconcile(rows, currency=None):
     return result
 
 
-def net_worth_projection(current_net, monthly_savings, annual_return, months=120):
-    """Project net worth forward `months`, contributing `monthly_savings` each
-    month. Returns [{month, linear, compounding}] (month = 1-based offset):
-    `linear` ignores investment returns (principal + contributions); `compounding`
-    grows the balance at a monthly rate derived from the nominal `annual_return`
-    and adds each month's contribution at month end."""
-    r = (1 + annual_return) ** (1 / 12) - 1
+def net_worth_projection(current_net, monthly_savings, annual_return, months=120, *,
+                         invested_balance=None):
+    """Apply the effective annual return only to the opening investment principal.
+
+    Legacy callers without an allocation supply the principal as current_net.
+    Savings and deficits change cash linearly, without automatic trades.
+    """
+    invested = max(0, current_net if invested_balance is None else invested_balance)
     out = []
-    comp = float(current_net)
     for m in range(1, months + 1):
-        comp = comp * (1 + r) + monthly_savings
         linear = current_net + monthly_savings * m
+        comp = linear + invested * ((1 + annual_return) ** (m / 12) - 1)
         out.append({"month": m, "linear": round(linear, 2), "compounding": round(comp, 2)})
     return out
 
@@ -870,17 +888,30 @@ def per_day_normalize(txns, start, end):
 
 
 def _bucket_days(txns, kw):
-    """Number of days the bucket `kw` (filter kwargs) covers, for per-day fairness."""
-    rng = kw.get("date_range")
-    if rng and rng[0] and rng[1]:
-        return max((pd.to_datetime(rng[1]).date()
-                    - pd.to_datetime(rng[0]).date()).days + 1, 1)
-    df = _df(txns)
-    if df.empty:
-        return 1
-    dmin, dmax = df["date"].min().date(), df["date"].max().date()
-    return count_matching_days(dmin, dmax, day_types=kw.get("day_types"),
-                               dow=kw.get("dow"), event=kw.get("event")) or 1
+    """Count calendar days in the bucket, including days without purchases."""
+    start, end = kw.get("date_range") or (None, None)
+    if not start or not end:
+        df = _df(txns)
+        if df.empty:
+            return 1
+        start = start or df["date"].min()
+        end = end or df["date"].max()
+    days = pd.date_range(start, end, freq="D")
+    if kw.get("months"):
+        days = days[days.strftime("%Y-%m").isin(kw["months"])]
+    if kw.get("day_types"):
+        days = days[days.weekday.isin([
+            i for i in range(7) if ("weekday" if i < 5 else "weekend") in kw["day_types"]
+        ])]
+    if kw.get("dow") is not None:
+        days = days[days.weekday.isin(kw["dow"])]
+    event = kw.get("event")
+    if event and event.get("kind") == "window":
+        days = days[(days >= event["start_date"]) & (days <= event["end_date"])]
+    rule = _rule_of(event) if event else None
+    if rule:
+        return sum(_day_matches_rule(day.date(), rule) for day in days) or 1
+    return len(days) or 1
 
 
 def compare(txns, group_a, group_b, *, metric="spend"):

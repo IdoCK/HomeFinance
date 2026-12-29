@@ -1,12 +1,11 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { Popover } from 'radix-ui';
 import { ChevronDown } from 'lucide-react';
 import { monthLabel } from '@/components/charts/chart-kit';
 import { Count } from '@/components/period-motion';
-import { apiGet } from '@/lib/api';
 import type { MonthlyHomeData } from '@/lib/home-api';
-import { categoryAverage, type CategoryHistory } from './category-average';
+import { categoryAverage } from './category-average';
+import { useCategoryHistory } from './use-category-history';
 import { monthName } from './home-months';
 
 type Props = { data: MonthlyHomeData; money: (value: number) => string };
@@ -14,14 +13,7 @@ type Props = { data: MonthlyHomeData; money: (value: number) => string };
 export function ChangeComparison({ data, money }: Props) {
   const [mode, setMode] = useState<'previous' | 'custom'>('previous');
   const [chosen, setChosen] = useState<string[]>([]);
-  const history = useQuery({
-    queryKey: ['home', 'category-history', data.person_id, data.display_currency, data.as_of],
-    enabled: mode !== 'previous',
-    queryFn: () => apiGet<CategoryHistory>('/home/category-history', {
-      person_id: data.person_id ?? undefined, display: data.display_currency,
-    }),
-    staleTime: 60_000,
-  });
+  const history = useCategoryHistory(data, mode !== 'previous');
   const prior = data.months.filter(period => period < data.month && period < data.current_month);
   const selected = prior.filter(period => chosen.includes(period));
   const allSelected = selected.length === prior.length;
@@ -88,9 +80,11 @@ export function ChangeComparison({ data, money }: Props) {
 }
 
 function CategoryChanges({ changes, money }: { changes: MonthlyHomeData['changes']; money: (value: number) => string }) {
-  const largest = Math.max(1, ...changes.map(item => Math.abs(item.change)));
+  const changed = changes.filter(c=>c.change !== 0);
+  if (!changed.length) return <p>No changes in category spending.</p>;
+  const largest = Math.max(1, ...changed.map(item => Math.abs(item.change)));
   return <ul className="mh-change-bars" aria-label="Change in spending by category">
-    {changes.map(({ id, name, change }) => <li key={id}>
+    {changed.map(({ id, name, change }) => <li key={id}>
       <span>{name}</span>
       <span className="mh-change-track" aria-hidden="true"><i data-direction={change < 0 ? "down" : "up"} style={{
         width: `${Math.abs(change) / largest * 50}%`,

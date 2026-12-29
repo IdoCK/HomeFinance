@@ -43,7 +43,7 @@ class AccountCreate(BaseModel):
     name: str
     kind: str
     is_asset: bool
-    balance: FiniteFloat = 0
+    balance: Optional[FiniteFloat] = None
     currency: str = "USD"
 
 
@@ -54,6 +54,16 @@ class AccountBalanceUpdate(BaseModel):
 class AccountSnapshotCreate(BaseModel):
     date: str
     balance: FiniteFloat
+
+
+class BalanceEntry(BaseModel):
+    account_id: int = Field(gt=0)
+    balance: FiniteFloat = Field(ge=0)
+
+
+class BalanceBatch(BaseModel):
+    date: str
+    balances: list[BalanceEntry] = Field(min_length=1, max_length=500)
 
 
 class PopulateFromStatements(BaseModel):
@@ -84,6 +94,7 @@ class InsightsRequest(BaseModel):
 
 
 class ImportRow(BaseModel):
+    state: str = "posted"
     date: str
     description: str
     amount: float

@@ -1,0 +1,55 @@
+.ct-card .ct-tools { position:relative; z-index:1; display:flex; gap:5px; }
+.ct-card > .ls-row:first-child { align-items:flex-start; }
+.ct-dialog .ls-view { display:flex; padding:3px; gap:3px; }
+.ct-dialog .ls-view button { border-radius:3px; min-width:44px; justify-content:center; }
+.ct-chart { display:flex; flex-direction:column; gap:12px; min-width:0; flex:1; }
+.ct-card .ct-chart { margin-top:-24px; }
+.ct-card { container-type:inline-size; }
+@container (max-width:300px) {
+  .ct-card .ct-chart { margin-top:-10px; }
+}
+.ct-caption { color:var(--fl-muted); font-size:13px; min-height:20px; }
+.ct-plot { position:relative; margin:10px 14px 21px 50px; height:122px; flex:1 0 122px; cursor:crosshair; touch-action:pan-y; font:11px/1.2 var(--font-sans); color:var(--fl-muted); }
+.ct-plot:focus-visible { outline:2px solid var(--primary); outline-offset:6px; }
+.ct-plot * { pointer-events:none; }
+.ct-line, .ct-plot svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
+.ct-line { transition:opacity 140ms ease; }
+.ct-line i { position:absolute; width:6px; height:6px; border-radius:50%; background:currentColor; transform:translate(-50%,-50%); }
+.ct-line i[data-active=true] { width:10px; height:10px; box-shadow:0 0 0 2px var(--panel); }
+.ct-rule { position:absolute; top:0; bottom:0; border-left:1px dashed var(--fl-muted); opacity:.55; }
+.ct-grid { position:absolute; left:0; right:0; border-top:1px solid var(--rule); }
+.ct-grid b { position:absolute; right:calc(100% + 10px); transform:translateY(-50%); font-weight:500; white-space:nowrap; }
+.ct-month { position:absolute; top:calc(100% + 10px); transform:translateX(-50%); white-space:nowrap; }
+.ct-month small { font-size:inherit; }
+.ct-legend {display:flex;flex-wrap:wrap;align-items:center;gap:5px 14px;min-width:0;font-size:13px}
+.ct-legend button{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:3px;max-width:100%;min-width:0;border-radius:4px;cursor:pointer}
+.ct-legend button:not(:disabled):hover,.ct-legend button:focus-visible{background:var(--hover)}
+.ct-legend button:disabled{opacity:1;cursor:default}
+.ct-legend span{overflow-wrap:anywhere;text-align:left}
+.ct-legend b{white-space:nowrap}
+.ct-legend svg{flex:none;color:var(--fl-muted)}
+.ct-picker.ls-home{display:grid;gap:14px;padding:16px;z-index:250;background:var(--panel);border:1px solid var(--rule);
+  border-radius:7px;box-shadow:0 10px 30px #001b3224;width:min(360px,92vw);max-height:min(420px,var(--radix-popover-content-available-height));overflow:auto}
+.ct-picker .ls-inline{justify-self:end;cursor:pointer;font-size:13px;font-weight:600;color:var(--primary)}
+.ct-picker button:not(:disabled){cursor:pointer}
+.ct-legend i,.ct-choices i { width:10px; height:10px; flex:none; border-radius:3px; }
+.ct-overlay { position:fixed; inset:0; z-index:210; background:rgb(3 17 30 / .38); }
+.ct-dialog.ls-home { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); z-index:211; display:flex; flex-direction:column; gap:14px; width:min(780px,94vw); max-height:92dvh; overflow:auto; overscroll-behavior:contain; padding:22px; background:var(--panel); border:1px solid var(--rule); border-radius:10px; box-shadow:0 24px 80px #001b3244; }
+.ct-dialog > * { flex:none; }
+.ct-dialog h2 { font:600 22px/1.3 Rubik,sans-serif; }
+.ct-dialog p { font-size:13px; color:var(--fl-muted); margin:0; }
+.ct-dialog .ct-plot { height:clamp(160px,30dvh,275px); flex:none; margin-right:23px; margin-left:56px; }
+.ct-dialog .ct-legend {font-size:14px}
+.ct-choices { display:flex; gap:6px; flex-wrap:wrap; }
+.ct-choices button { display:flex; gap:7px; align-items:center; overflow-wrap:anywhere; border:1px solid var(--rule); border-radius:6px; font:500 13px/1.4 var(--font-sans); min-height:36px; padding:6px 10px; }
+.ct-choices button[aria-pressed=false] i { border:1px solid var(--fl-muted); }
+.ct-choices button[aria-pressed=true],.ct-choices button:hover { background:var(--hover); }
+.ct-choices button[aria-pressed=false]:disabled { opacity:.55; }
+.ct-dialog button:not(:disabled),.ct-card button { cursor:pointer; }
+@media(max-width:560px) {
+  .ct-dialog.ls-home { padding:16px; }
+  .ct-month small { display:block; text-align:center; }
+  .ct-dialog .ct-plot { margin-bottom:32px; height:clamp(145px,22dvh,200px); }
+  .ct-dialog .ls-view { width:100%; }
+  .ct-dialog .ls-view button { flex:1; }
+}

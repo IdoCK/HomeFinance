@@ -1,18 +1,46 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { useSyncExternalStore } from 'react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createMemoryRouter, RouterProvider } from 'react-router-dom';
+import { createMemoryRouter, Navigate, RouterProvider } from 'react-router-dom';
 import { afterEach, expect, test, vi } from 'vitest';
 import { AppLayout } from './app-layout';
 const selectPersona = vi.hoisted(() => vi.fn());
 
-vi.mock('@/lib/persona', () => ({ usePersona: () => ({ persona: 'joint', setPersona: selectPersona, names: { you: 'Ada', spouse: 'Mara' } }) }));
+const demo = vi.hoisted(() => ({ enabled: false }));
+vi.mock('@/lib/browser-demo', async importOriginal => ({
+  ...await importOriginal(),
+  get isBrowserDemo() { return demo.enabled; },
+}));
+let current = 'joint';
+const listeners = new Set();
+function subscribe(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+vi.mock('@/lib/persona', () => ({
+  usePersona: () => ({
+    persona: useSyncExternalStore(subscribe, () => current),
+    setPersona(key) {
+      selectPersona(key);
+      current = key;
+      listeners.forEach(listener => listener());
+    },
+    names: { you: 'Ada', spouse: 'Mara' },
+  }),
+}));
 vi.mock('@/lib/currency', () => ({ useCurrency: () => ({ currency: 'USD', setCurrency: vi.fn() }) }));
 vi.mock('@/lib/theme', () => ({ useTheme: () => ({ theme: 'light', toggle: vi.fn() }) }));
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); demo.enabled = false; current = 'joint'; selectPersona.mockClear(); });
 test('every supported tool is directly discoverable and person selection stays visible', async () => {
   const router = createMemoryRouter([{ element: <AppLayout />, children: [{ path: '/', element: <p>Monthly view</p> }] }]);
   render(<RouterProvider router={router} />);
-  const labels = ['Home', 'Analysis', 'Trends', 'Transactions', 'Plan', 'Category budgets', 'Recurring', 'Goals', 'Events', 'Net worth', 'Financial Security', 'Sources', 'Import statements', 'Studio', 'AI insights', 'Settings', 'Guide'];
+  const tabs = within(screen.getByRole('navigation', { name: 'Main navigation' }));
+  expect(tabs.getAllByRole('link')).toHaveLength(4);
+  expect(tabs.getByRole('button', { name: 'Open navigation' })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Open navigation' }));
+  expect(screen.queryByRole('link',{name:'Trends'})).toBeNull();
+  expect(screen.queryByText(/import/i)).toBeNull();
+  const labels = ['Home', 'Analysis', 'Ledger', 'Plan', 'Budgets', 'Recurring', 'Goals', 'Events', 'Net worth', 'Financial security', 'Sources', 'Chart Studio', 'Settings', 'Guide'];
   for (const label of labels) {
     const link = screen.getByRole('link', { name: label, exact: true });
     expect(link.closest('details')).toBeNull();
@@ -64,4 +92,53 @@ test('mobile menu makes covered content inert, closes on Escape, navigation and 
   act(() => { query.matches = false; resize({ matches: false }); });
   expect(content).not.toHaveAttribute('inert');
   expect(screen.getByRole('button', { name: 'Open navigation' })).toHaveAttribute('aria-expanded', 'false');
+});
+
+test.each(['Ada', 'Mara'])('only the main tabs offer Import for %s', async name => {
+  const router = createMemoryRouter([{ element: <AppLayout />, children: [{ path: '/', element: <p>Home</p> }] }]);
+  render(<RouterProvider router={router} />);
+  await userEvent.click(screen.getByRole('button', { name }));
+  const tabs = within(screen.getByRole('navigation', { name: 'Main navigation' }));
+  expect(tabs.getByRole('link', { name: 'Import' })).toHaveAttribute('href', '/import');
+  await userEvent.click(tabs.getByRole('button', { name: 'Open navigation' }));
+  expect(screen.getAllByText(/import/i)).toHaveLength(1);
+  await userEvent.click(screen.getByRole('button', { name: 'Household' }));
+  expect(screen.queryByText(/import/i)).toBeNull();
+});
+
+test('the demo has no upload link in personal views', async () => {
+  demo.enabled = true;
+  const router = createMemoryRouter([{ element: <AppLayout />, children: [{ path: '/', element: <p>Home</p> }] }]);
+  render(<RouterProvider router={router} />);
+  await userEvent.click(screen.getByRole('button', { name: 'Ada' }));
+  const upload = screen.getByRole('link', { name: 'Import' });
+  expect(upload).toHaveAttribute('aria-disabled', 'true');
+  expect(upload).not.toHaveAttribute('href');
+});
+
+test('a direct Household visit defers the form and switching back restores the draft', async () => {
+  const router = createMemoryRouter([{ element: <AppLayout />, children: [
+    { path: '/import', element: <input aria-label="Account" /> },
+  ] }], { initialEntries: ['/import/?staged=1'] });
+  render(<RouterProvider router={router} />);
+  expect(screen.getByRole('heading', { name: 'Choose a person' })).toBeInTheDocument();
+  expect(screen.queryByLabelText('Account')).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Ada' }));
+  await userEvent.type(screen.getByLabelText('Account'), 'Draft');
+  await userEvent.click(screen.getByRole('button', { name: 'Household' }));
+  expect(screen.queryByRole('textbox')).toBeNull();
+  expect(screen.getByLabelText('Account')).not.toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: 'Ada' }));
+  expect(screen.getByRole('textbox')).toHaveValue('Draft');
+  expect(router.state.location.search).toBe('?staged=1');
+});
+
+test('the browser demo still redirects unsupported import URLs to Home', async () => {
+  demo.enabled = true;
+  const router = createMemoryRouter([{ element: <AppLayout />, children: [
+    { path: '/', element: <p>Monthly view</p> },
+    { path: '*', element: <Navigate replace to="/" /> },
+  ] }], { initialEntries: ['/import'] });
+  render(<RouterProvider router={router} />);
+  expect(await screen.findByText('Monthly view')).toBeInTheDocument();
 });

@@ -105,9 +105,9 @@
   .mh-slide[data-direction=right] { --exit: 100%; }
   .mh-slide[data-direction]::before {
     content: attr(data-previous);
-    animation: mh-depart 320ms cubic-bezier(.22,.72,.2,1) both;
+    animation: mh-depart 260ms cubic-bezier(.4,0,.18,1) both;
   }
-  .mh-slide[data-direction] > span { animation: mh-arrive 320ms cubic-bezier(.22,.72,.2,1) both; }
+  .mh-slide[data-direction] > span { animation: mh-arrive 260ms cubic-bezier(.4,0,.18,1) both; }
 }
 @keyframes mh-depart { to { transform: translateX(var(--exit)); opacity: 0; } }
 @keyframes mh-arrive { from { transform: translateX(calc(-1 * var(--exit))); opacity: 0; } }

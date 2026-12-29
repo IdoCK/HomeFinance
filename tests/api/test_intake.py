@@ -93,6 +93,30 @@ def test_batch_combines_files_flags_overlap_and_keeps_legitimate_rows(intake_cli
     assert again.json() == {"imported": 0, "skipped_files": 2, "duplicates": 2}
 
 
+def test_deselected_file_can_be_parsed_and_imported_later(intake_client):
+    second = ("files", ("two.csv", CSV.replace(b"Cafe", b"Shop"), "text/csv"))
+    preview = parse(intake_client, files=[("files", ("one.csv", CSV, "text/csv")), second])
+    body = commit_body(preview)
+    body["files"][1]["rows"] = []
+    result = intake_client.post("/api/intake/commit", json=body)
+    assert result.json() == {"imported": 1, "skipped_files": 0, "duplicates": 0}
+    assert db.get_import(1, preview["files"][1]["file_hash"]) is None
+
+    retry = parse(intake_client, files=[second])
+    assert not retry["files"][0]["already_imported"]
+    assert intake_client.post("/api/intake/commit", json=commit_body(retry)).json()["imported"] == 1
+    assert sorted(row["description"] for row in db.get_transactions(1)) == ["Cafe", "Shop"]
+
+
+def test_empty_review_does_not_claim_any_file(intake_client):
+    preview = parse(intake_client)
+    body = commit_body(preview)
+    body["files"][0]["rows"] = []
+    result = intake_client.post("/api/intake/commit", json=body)
+    assert result.json() == {"imported": 0, "skipped_files": 0, "duplicates": 0}
+    assert db.get_import(1, preview["files"][0]["file_hash"]) is None
+
+
 def test_preview_binding_rejects_owner_or_account_switch(intake_client):
     preview = parse(intake_client, account_key="checking")
     for key, value in (("person_id", 2), ("account_key", "other-account")):
@@ -286,3 +310,112 @@ def test_auto_registry_source_nets_card_refund_instead_of_income(intake_client, 
     monthly = analytics.monthly_savings(db.get_transactions())
     assert monthly.iloc[0]['spend'] == 80
     assert monthly.iloc[0]['income'] == 0
+
+
+def balance_body(client, lines, key=None, source="bank"):
+    raw = ("Date,Description,Amount,Balance,Status\n" + lines).encode()
+    fields = {"account_key": key} if key else {}
+    preview = parse(client, files=[("files", ("bank.csv", raw, "text/csv"))], source=source, **fields)
+    return commit_body(preview)
+
+
+def test_statement_monthly_actual_dates_and_manual_zero(intake_client):
+    aid = db.add_account(1, "Current", "checking", True, None)
+    db.write_snapshot(aid, "2024-02-12", 0)
+    body = balance_body(intake_client, "2024-02-12,A,-2,91,posted\n2024-01-25,B,-5,93,posted\n"
+                        "2024-01-25,C,-2,98,posted\n2024-01-04,D,10,100,posted\n")
+    result = intake_client.post("/api/intake/commit", json=body).json()
+    assert result["balances_recorded"] == 1 and result["balance_skips"] == ["preserved"]
+    assert [(s["date"], s["balance"]) for s in db.account_snapshots(aid)] == [
+        ("2024-01-25", 93), ("2024-02-12", 0)]
+    assert db.get_account(aid)["balance"] == 0
+    assert intake_client.post("/api/intake/commit", json=body).json()["imported"] == 0
+
+
+def test_shared_requires_explicit_link_and_key_remains_bound(intake_client):
+    aid = db.add_account(None, "House", "checking", True, None)
+    for day, explicit, expected in [(1, False, 0), (2, True, 1), (3, False, 1)]:
+        body = balance_body(intake_client, f"2024-01-0{day},A,-1,90,posted\n", "House")
+        if explicit:
+            body["files"][0]["account_id"] = aid
+        result = intake_client.post("/api/intake/commit", json=body).json()
+        assert result["balances_recorded"] == expected
+    assert len(db.account_snapshots(aid)) == 2
+    assert db.get_account(aid)["balance"] == 90
+
+
+@pytest.mark.parametrize("case", ["ambiguous", "other", "currency", "pending", "broken", "missing",
+                                  "edited", "forged", "skip", "future", "unsupported", "partial"])
+def test_unsafe_balances_leave_transactions_importable(intake_client, case):
+    aid = db.add_account(1, "Current", "checking", True, None)
+    body = balance_body(intake_client, "2024-01-01,A,-1,90,posted\n2024-01-02,B,-5,85,posted\n",
+                        source="amazon" if case == "unsupported" else "bank")
+    file = body["files"][0]
+    if case == "ambiguous":
+        db.add_account(1, "Second", "checking", True, None)
+    elif case in {"other", "currency"}:
+        file["account_id"] = db.add_account(2 if case == "other" else 1, "Other", "checking", True,
+                                            None, "USD" if case == "other" else "EUR")
+    elif case in {"broken", "missing", "pending", "future"}:
+        data = {"broken": "2024-01-01,A,-1,90,posted\n2024-01-02,B,-5,89,posted\n",
+                "missing": "2024-01-01,A,-1,,posted\n2024-01-02,B,-5,89,posted\n",
+                "pending": "2024-01-01,A,-1,90,pending\n",
+                "future": "2999-01-01,A,-1,90,posted\n"}
+        body = balance_body(intake_client, data[case])
+    elif case == "edited":
+        file["rows"][0]["date"] = "2023-01-01"
+    elif case == "forged":
+        file["rows"][0]["balance"] = 555
+    elif case == "partial":
+        file["rows"].pop()
+    elif case == "skip":
+        file["skip_balance"] = True
+    result = intake_client.post("/api/intake/commit", json=body).json()
+    assert result["imported"] > 0 and not result.get("balances_recorded")
+    assert not db.account_snapshots(aid)
+
+
+@pytest.mark.parametrize("sign", [-1, 1])
+def test_explicit_card_requires_reconciled_debt(intake_client, sign):
+    aid = db.add_account(1, "Card", "credit_card", False, None)
+    body = balance_body(intake_client, f"2024-01-01,A,-1,{90*sign},posted\n2024-01-02,B,-5,{95*sign},posted\n",
+                        source="credit_card")
+    body["files"][0]["account_id"] = aid
+    assert intake_client.post("/api/intake/commit", json=body).json()["balances_recorded"] == 1
+    assert db.get_account(aid)["balance"] == 95
+
+
+def test_conflicting_files_and_rollback(intake_client, monkeypatch):
+    aid = db.add_account(1, "Checking", "checking", True, None)
+    body = balance_body(intake_client, "2024-01-15,A,-1,90,posted\n")
+    body["files"].extend(balance_body(intake_client, "2024-01-15,B,-1,91,posted\n")["files"])
+    response = intake_client.post("/api/intake/commit", json=body).json()
+    assert response["imported"] == 2 and response["balance_skips"] == ["inconsistent"]
+    assert not db.account_snapshots(aid)
+
+    def fail(*args):
+        raise RuntimeError("synthetic failure")
+
+    monkeypatch.setattr(db, "record_statement_balance", fail)
+    retry = balance_body(intake_client, "2024-01-17,C,-2,88,posted\n")
+    assert intake_client.post("/api/intake/commit", json=retry).status_code == 500
+    assert len(db.get_transactions(1)) == 2
+
+
+def test_legacy_commit_uses_same_balance_writer(intake_client):
+    aid = db.add_account(1, "Current", "checking", True, None)
+    body = legacy_body()
+    body.update(source="bank")
+    body["rows"][0].update(date="2024-01-12", balance=20)
+    assert intake_client.post("/api/import/commit", json=body).json()["balances_recorded"] == 1
+    assert db.get_account(aid)["balance"] == 20
+
+
+def test_pending_balance_in_legacy_commit_is_not_an_observation(intake_client):
+    aid = db.add_account(1, "Current", "checking", True, None)
+    body = legacy_body()
+    body.update(source="bank")
+    body["rows"][0].update(date="2024-01-12", balance=20, state="pending")
+    response = intake_client.post("/api/import/commit", json=body)
+    assert response.status_code == 200
+    assert not db.account_snapshots(aid)

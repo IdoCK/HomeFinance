@@ -33,14 +33,30 @@ def save_review(vendor, status, person_id):
                 [(owner, vendor, status, date.today().isoformat()) for owner in owners])
 
 
-def detect(rows, person_id=None, month=None):
+def detect(rows, person_id=None, month=None, *, saved_reviews=None, include_owners=False):
     rules = [(v['name'], (v['keywords'] or '').split(',')) for v in db.get_vendors()]
-    excluded = {(r['person_id'], r['vendor'].casefold()) for r in reviews(person_id)
+    if saved_reviews is None:
+        saved_reviews = reviews(person_id)
+    excluded = {(r['person_id'], r['vendor'].casefold()) for r in saved_reviews
                 if r['status'] == 'not_recurring' or month is None or month >= r['reviewed_on'][:7]}
     eligible = [row for row in rows if row.get('classification', 'auto') in ('auto', 'recurring')
                 and (not excluded or (row.get('person_id'), analytics.vendor_of(
                     row.get('description') or '', rules).casefold()) not in excluded)]
     charges = analytics.recurring_charges(eligible, rules)
-    vendors = {c['vendor'] for c in charges}
-    matched = [row for row in eligible if analytics.vendor_of(row.get('description') or '', rules) in vendors]
+    vendors = {charge['vendor']: {} for charge in charges}
+    matched = []
+    for row in eligible:
+        vendor = analytics.vendor_of(row.get('description') or '', rules)
+        if vendor not in vendors:
+            continue
+        matched.append(row)
+        # Only actual debits contribute to detection. A refund or excluded row
+        # from another person must not make a merchant look shared.
+        if (include_owners and row.get('included', 1) and (row.get('amount') or 0) < 0
+                and row.get('person_id') is not None and row.get('person')):
+            vendors[vendor][row['person_id']] = row['person']
+    if include_owners:
+        for charge in charges:
+            charge['owners'] = [dict(id=pid, name=name)
+                                for pid, name in sorted(vendors[charge['vendor']].items())]
     return charges, matched

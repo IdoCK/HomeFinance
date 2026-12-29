@@ -103,7 +103,7 @@ def test_account_history_empty_for_unknown_account(client, people):
     assert d == {"snapshots": []}
 
 
-def test_record_manual_snapshot_sets_balance_and_history(client, people):
+def test_backfilled_manual_snapshot_preserves_newer_zero(client, people):
     from modules import database as db
     you = people[0]["id"]
     aid = db.add_account(you, "401k", "investment", 1, 0.0)
@@ -111,7 +111,7 @@ def test_record_manual_snapshot_sets_balance_and_history(client, people):
                     json={"date": "2026-03-31", "balance": 42000})
     assert r.status_code == 200
     nw = client.get("/api/networth", params={"person_id": you}).json()
-    assert next(a for a in nw["accounts"] if a["id"] == aid)["balance"] == 42000.0
+    assert next(a for a in nw["accounts"] if a["id"] == aid)["balance"] == 0.0
     hist = client.get(f"/api/networth/accounts/{aid}/history").json()["snapshots"]
     assert any(s["date"] == "2026-03-31" and s["balance"] == 42000.0 for s in hist)
 
@@ -126,7 +126,7 @@ def test_populate_month_end_balances_from_statements(client, people):
         {"date": "2026-05-15", "description": "z", "amount": -50.0, "category": "c", "source": "bank", "balance": 800.0},
     ], file_hash=fh)
     db.record_import(you, fh, "april-may.csv", 3, "2026-06-01T00:00:00")
-    aid = db.add_account(you, "Checking", "checking", 1, 0.0)
+    aid = db.add_account(you, "Checking", "checking", 1, None)
 
     imps = client.get(f"/api/networth/accounts/{aid}/imports").json()["imports"]
     assert any(i["file_hash"] == fh and i["filename"] == "april-may.csv" for i in imps)

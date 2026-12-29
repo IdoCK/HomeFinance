@@ -33,6 +33,11 @@ def build(output):
 
                 people = get('/people')
                 write('people', people)
+                # The account history endpoint returns native-currency snapshots.
+                accounts = get('/networth', display='USD')['accounts']
+                write('account-history', {
+                    str(a['id']): get(f"/networth/accounts/{a['id']}/history") for a in accounts
+                })
                 for person in [None, *(member['id'] for member in people)]:
                     for display in ('USD', 'ILS'):
                         scope = {'display': display}
@@ -44,9 +49,14 @@ def build(output):
                             raise ValueError('Expected at least 19 months of fictional activity')
                         home = {month: get('/home', month=month, compact=1, **scope) for month in months}
                         overview = {month: get('/overview', month=month, **scope) for month in months}
-                        home['default'] = home[months[-2]]
+                        home['default'] = home[months[-1]]
                         overview['default'] = get('/overview', **scope)
                         write(f'{person or "household"}-{display}', {
+                            'budgetSummary': get('/budgets/summary', **scope),
+                            'projection': get('/networth/projection', **scope),
+                            'growth': get('/networth/growth', **scope),
+                            'worth': get('/networth', **scope), 'budgets': get('/budgets', **scope),
+                            'safe': get('/planning', **scope)['comfortable_spending'],
                             'home': home, 'overview': overview, 'transactions': transactions,
                             'categoryHistory': get('/home/category-history', **scope),
                             'categoryTrend': get('/analysis/category-trend', **scope),

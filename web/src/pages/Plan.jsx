@@ -39,7 +39,9 @@ export default function Plan() {
     else add.mutate({ ...body, person_id: personId ?? null }, { onSuccess: reset });
   };
   const data = query.data;
-  return <div className="calm-page"><PageHeader title="Monthly plan" action={<Link className="calm-button secondary" to="/budgets">Edit monthly budgets</Link>}>A month in view, with a manageable week ahead.</PageHeader><QueryState query={query}>{data && <>
+  return <div className="calm-page"><PageHeader title="Monthly plan" action={<Link className="calm-button secondary" to="/budgets">Edit monthly budgets</Link>}>
+    Remaining in plan is your monthly plan minus recorded spending. It can include money set aside for upcoming bills.
+  </PageHeader><QueryState query={query}>{data && <>
     <PlanStrip plan={data.month_plan} showLink={false} />
     <div className="calm-two-col"><WeeklyAllowances items={data.weekly} /><Obligations items={data.obligations} /></div>
     <WeeklyChoices key={`${personId ?? 'household'}-${JSON.stringify(data.weekly_categories)}`} items={data.weekly_categories || []} personId={personId} />

@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from modules import agent_parser, database as db, formats, fx, parsing
+from modules import agent_parser, database as db, formats, fx, parsing, statement_balances
 
 MAX_FILE_BYTES = 10 * 1024 * 1024
 MAX_BATCH_BYTES = 50 * 1024 * 1024
@@ -35,6 +35,9 @@ def init_tables():
         # one SQLite write lock across inspection and additive ALTERs so two
         # requests cannot both decide the same sidecar column is missing.
         conn.execute("BEGIN IMMEDIATE")
+        conn.execute("""CREATE TABLE IF NOT EXISTS intake_account_links (
+            person_id INTEGER NOT NULL, source_id INTEGER NOT NULL, account_key TEXT NOT NULL,
+            account_id INTEGER NOT NULL, PRIMARY KEY(person_id, source_id, account_key))""")
         conn.execute("""CREATE TABLE IF NOT EXISTS intake_previews (
             id TEXT PRIMARY KEY, person_id INTEGER NOT NULL, account_key TEXT,
             file_hash TEXT NOT NULL, filename TEXT NOT NULL, source TEXT NOT NULL,
@@ -126,6 +129,12 @@ def _parse_table(table, filename, sheet, source, default_currency, rules, regist
                 source_warning = f"{label}: generic layout interpreted as {source}; choose Bank explicitly for a bank statement."
         if default_currency:
             fmt = {**fmt, "parse": {**fmt.get("parse", {}), "default_currency": default_currency}}
+        # Generic signed-amount layouts omit the optional balance column.
+        # Only use an exact, unique header, never an available/summary balance.
+        headers = [formats._norm(v) for v in table.iloc[header_row].tolist()]
+        balance_headers = [h for h in headers if h in {"balance", "running balance", "running bal.", "running_balance"}]
+        if len(balance_headers) == 1 and not fmt["parse"].get("balance_header") and not source_warning:
+            fmt = {**fmt, "parse": {**fmt["parse"], "balance_header": balance_headers[0]}}
         rows, skipped, _ = formats.parse_with_format(table, fmt, header_row, source, parsing.categorize, rules)
         currency_header = fmt.get("parse", {}).get("currency_header")
         currency_column = formats._col_of([formats._norm(v) for v in table.iloc[header_row].tolist()], currency_header)
@@ -199,7 +208,7 @@ def _fingerprint(row):
     return (row["date"], str(row["description"]).strip().casefold(), float(row["amount"]), row.get("currency", "USD"))
 
 
-def parse_batch(files, person_id, currency="auto", source="auto", account_key=None, source_id=None):
+def parse_batch(files, person_id, currency="auto", source="auto", account_key=None, source_id=None, mapping_source_id=None):
     """Parse [(filename, bytes)] and persist owner-bound review tokens."""
     if not files or len(files) > MAX_FILES:
         raise IntakeError(f"Choose between 1 and {MAX_FILES} files.")
@@ -237,6 +246,7 @@ def parse_batch(files, person_id, currency="auto", source="auto", account_key=No
         file_source = next(iter(row_sources)) if len(row_sources) == 1 else source
         previews.append({"preview_id": uuid.uuid4().hex, "filename": filename, "file_hash": file_hash,
                          "person_id": person_id, "account_key": account_key, "source": file_source,
+                         "mapping_source_id": mapping_source_id or source_id,
                          "already_imported": known, "rows": rows, "warnings": warnings})
     if sum(len(preview["rows"]) for preview in previews) > MAX_ROWS:
         raise IntakeError("The batch contains too many transaction rows.", 413)
@@ -262,6 +272,8 @@ def parse_batch(files, person_id, currency="auto", source="auto", account_key=No
             (id,person_id,account_key,file_hash,filename,source,payload,created_at) VALUES (?,?,?,?,?,?,?,?)""",
             [(p["preview_id"], person_id, account_key, p["file_hash"], p["filename"], source,
               json.dumps(p), datetime.now(timezone.utc).isoformat()) for p in previews])
+        for preview in previews:
+            statement_balances.add_preview_options(conn, preview)
     unified = [{**row, "preview_id": p["preview_id"], "person_id": person_id, "account_key": account_key}
                for p in previews for row in p["rows"]]
     return {"files": previews, "rows": unified,
@@ -307,7 +319,7 @@ def parse_staged(paths=None, person_id=None, currency="auto", source="auto", acc
             raise IntakeError(f"Choose a person for {item['filename']} before reviewing it.")
         key = (int(owner), config.get("currency") or currency, config.get("source") or source,
                item.get("account_key") or config.get("account_key") or account_key,
-               item["source_id"] if provider != "folder" else None)
+               item["source_id"] if provider != "folder" else None, item["source_id"])
         try:
             with statement.open("rb") as handle:
                 raw = handle.read(MAX_FILE_BYTES + 1)
@@ -318,8 +330,8 @@ def parse_staged(paths=None, person_id=None, currency="auto", source="auto", acc
             raise IntakeError("Use files up to 10 MB and batches up to 50 MB.", 413)
         groups.setdefault(key, []).append((statement.name, raw))
     combined = {"files": [], "rows": [], "warnings": [], "duplicate_candidates": 0}
-    for (owner, file_currency, file_source, file_account, source_id), files in groups.items():
-        result = parse_batch(files, owner, file_currency, file_source, file_account, source_id)
+    for (owner, file_currency, file_source, file_account, source_id, mapping_source_id), files in groups.items():
+        result = parse_batch(files, owner, file_currency, file_source, file_account, source_id, mapping_source_id)
         for field in ("files", "rows", "warnings"):
             combined[field].extend(result[field])
         combined["duplicate_candidates"] += result["duplicate_candidates"]
@@ -340,8 +352,10 @@ def _normalize_rows(rows):
             row["amount"] = float(row["amount"])
             if not math.isfinite(row["amount"]):
                 raise ValueError("non-finite amount")
-            if row.get("balance") is not None and not math.isfinite(float(row["balance"])):
-                raise ValueError("non-finite balance")
+            if row.get("balance") is not None:
+                row["balance"] = float(row["balance"])
+                if not math.isfinite(row["balance"]):
+                    raise ValueError("non-finite balance")
         except (KeyError, ValueError, TypeError) as exc:
             raise IntakeError("Every transaction needs a valid date and finite amount.") from exc
         if not isinstance(row.get("description"), str):
@@ -388,10 +402,16 @@ def commit_files(files):
                     original = originals[row_id]
                     reviewed.append({**row, "provenance": original["provenance"],
                                      "source_id": original.get("source_id"), "external_id": original.get("external_id")})
-                item = {**preview, "rows": reviewed}
+                item = {**preview, "rows": reviewed, "statement_rows": preview["rows"],
+                        "account_id": item.get("account_id"), "skip_balance": item.get("skip_balance")}
+            # A fully deselected statement must remain eligible for a later import.
+            # Only known duplicates count toward skipped_files.
+            if not item["rows"]:
+                continue
             item["rows"] = _normalize_rows(item["rows"])
             prepared.append(item)
     imported = skipped_files = provider_duplicates = 0
+    statements = []
     with db.get_conn() as conn:
         conn.execute("BEGIN IMMEDIATE")
         try:
@@ -404,6 +424,7 @@ def commit_files(files):
                     continue
                 conn.execute("""INSERT INTO imported_files(person_id,file_hash,filename,count,imported_at)
                     VALUES (?,?,?,?,?)""", (owner, item["file_hash"], item["filename"], len(item["rows"]), datetime.now(timezone.utc).isoformat()))
+                inserted = []
                 for row in item["rows"]:
                     if row.get("external_id") and row.get("source_id") is not None:
                         known = conn.execute("""SELECT 1 FROM intake_transaction_metadata
@@ -423,10 +444,15 @@ def commit_files(files):
                         (transaction_id,account_key,preview_id,filename,sheet,row_number,state,person_id,source_id,external_id) VALUES (?,?,?,?,?,?,?,?,?,?)""",
                         (transaction.lastrowid, item.get("account_key"), item.get("preview_id"), origin["filename"],
                          origin.get("sheet"), origin.get("row_number"), row.get("state", "posted"), owner, row.get("source_id"), row.get("external_id")))
+                    inserted.append(row)
                     imported += 1
+                if inserted:
+                    statements.append((item, inserted))
                 conn.execute("""UPDATE imported_files SET count=(SELECT COUNT(*) FROM transactions WHERE person_id=? AND file_hash=?)
                     WHERE person_id=? AND file_hash=?""", (owner, item["file_hash"], owner, item["file_hash"]))
+            balance_result = statement_balances.record(conn, statements)
         except Exception:
             conn.rollback()
             raise
-    return {"imported": imported, "skipped_files": skipped_files, "duplicates": skipped_files + provider_duplicates}
+    return {"imported": imported, "skipped_files": skipped_files, "duplicates": skipped_files + provider_duplicates,
+            **balance_result}

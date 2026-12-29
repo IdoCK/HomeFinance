@@ -24,7 +24,7 @@ def verify(directory):
                 page.on('pageerror', lambda error: errors.append(str(error)))
                 base = f'http://127.0.0.1:{server.server_port}/HomeFinance/'
                 page.goto(base)
-                expect(page.get_by_text('Where the spending went')).to_be_visible()
+                expect(page.get_by_text('Spending mix')).to_be_visible()
                 expect(page.get_by_role('button', name='Household', exact=True)).to_have_attribute('aria-pressed', 'true')
                 page.evaluate('document.fonts.ready')
                 month = page.get_by_role('heading', level=1)
@@ -38,31 +38,67 @@ def verify(directory):
                 assert [arrow.bounding_box() for arrow in (previous, following)] == initial_positions
                 following.click()
                 expect(month).to_have_text(initial_month)
-                expect(page.get_by_text('Where the spending went')).to_be_visible()
+                expect(page.get_by_text('Spending mix')).to_be_visible()
+                grip = page.get_by_role('button', name='Reorder Spending mix')
+                target = page.get_by_role('heading', name='Category changes')
+                nav = page.get_by_role('navigation', name='Main navigation')
+                expect(nav.get_by_role('link', name='Import', exact=True)).to_have_count(0)
+                expect(nav.get_by_role('button', name='Open navigation')).to_be_visible()
+                grip.hover()
+                bounds = target.bounding_box()
+                page.mouse.down()
+                page.mouse.move(bounds['x'] + 20, bounds['y'] + 10, steps=8)
+                # The neighboring card must move into the vacant slot before release.
+                page.wait_for_function('''() => {
+                    const card = document.querySelector('.db-changes');
+                    return card.getBoundingClientRect().left < window.innerWidth / 2;
+                }''')
+                page.mouse.up()
+                expect(page.locator('[data-block]').first.get_by_role('heading', name='Category changes')).to_be_visible()
+                page.get_by_role('button', name='Select trend categories').click()
+                housing = page.get_by_role('button', name='Housing', exact=True)
+                housing.click()
+                expect(housing).to_have_attribute('aria-pressed', 'true')
+                page.get_by_role('button', name='Done', exact=True).click()
+                page.get_by_role('button', name='Remove Housing from trends').click()
                 page.get_by_role('button', name='Abby', exact=True).click()
                 expect(page.get_by_role('button', name='Abby', exact=True)).to_have_attribute('aria-pressed', 'true')
+                page.get_by_role('button', name='Open navigation').click()
                 page.get_by_role('combobox', name='Display currency').select_option('ILS')
-                expect(page.get_by_text('Where the spending went')).to_be_visible()
-                nav = page.get_by_role('navigation', name='Main navigation')
-                for label in ('Home', 'Trends', 'Transactions'):
+                expect(page.get_by_text('Spending mix')).to_be_visible()
+                expect(nav.get_by_role('link', name='Import', exact=True)).to_be_disabled()
+                for label in ('Home', 'Ledger', 'Budgets', 'Net worth'):
                     expect(nav.get_by_role('link', name=label, exact=True)).to_be_enabled()
-                for label in ('Analysis', 'Plan', 'Category budgets', 'Recurring', 'Goals', 'Events',
-                              'Net worth', 'Financial Security', 'Sources', 'Import statements', 'Studio',
-                              'AI insights', 'Settings', 'Guide'):
-                    tab = nav.get_by_role('link', name=label, exact=True)
+                for label in ('Analysis', 'Plan', 'Recurring', 'Goals', 'Events',
+                              'Financial security', 'Sources', 'Import', 'Chart Studio',
+                              'Settings', 'Guide'):
+                    tab = page.get_by_role('link', name=label, exact=True)
                     expect(tab).to_be_visible()
                     expect(tab).to_be_disabled()
                     assert tab.get_attribute('href') is None
-                nav.get_by_role('link', name='Trends').click()
-                expect(page.get_by_text('Spending by category over time', exact=True)).to_be_visible()
-                nav.get_by_role('link', name='Transactions').click()
+                page.keyboard.press('Escape')
+                page.get_by_role('button', name='Expand category trends').click()
+                trends = page.get_by_role('dialog', name='Category trends')
+                expect(trends.get_by_role('slider', name='Inspect monthly category spending')).to_be_visible()
+                trends.get_by_role('button', name='All', exact=True).click()
+                trends.get_by_role('button', name='Close category trends').click()
+                nav.get_by_role('link', name='Net worth').click()
+                expect(page.get_by_test_id('networth-total')).to_be_visible()
+                page.get_by_role('button', name='Assets', exact=True).click()
+                page.get_by_role('button', name='6M', exact=True).click()
+                expect(page.get_by_role('slider', name='Assets history')).to_be_visible()
+                account = page.get_by_role('combobox', name='Account for balance history')
+                expect(account).to_be_visible()
+                expect(page.get_by_role('slider', name='Abby checking balance history')).to_be_visible()
+                nav.get_by_role('link', name='Ledger').click()
+                expect(page.get_by_role('textbox', name='Search Description column')).to_be_visible()
                 page.get_by_role('searchbox', name='Search transactions').fill('Harbor Grocer')
                 table = page.get_by_role('table')
                 expect(table.get_by_text('Harbor Grocer', exact=True).first).to_be_visible()
                 expect(table.get_by_text('Riverside rent', exact=True)).to_have_count(0)
                 expect(page.get_by_role('link', name='+ Import')).to_have_count(0)
                 page.reload()
-                expect(page.get_by_role('heading', name='Transactions', exact=True)).to_be_visible()
+                expect(page.get_by_role('searchbox', name='Search transactions')).to_be_visible()
                 assert all(url.startswith(base) for url in requests), requests
                 assert not errors, errors
                 browser.close()

@@ -1,0 +1,25 @@
+/* Keep the centering transform intact. Radix Presence needs a distinct exit
+   animation name on BOTH layers to retain the overlay and its scroll lock. */
+@media (prefers-reduced-motion: no-preference) {
+  :is(.dash-edit, .ct-dialog, .mix-dialog)[data-state=open] {
+    animation: home-panel-in 180ms cubic-bezier(.2,.8,.2,1) both;
+  }
+  :is(.dash-edit, .ct-dialog, .mix-dialog)[data-state=closed] {
+    animation: home-panel-out 130ms ease-in both;
+    pointer-events: none;
+  }
+  :is(.dash-shade, .ct-overlay)[data-state=open],
+  .mix-dialog[data-state=open]::backdrop {
+    animation: home-shade-in 180ms ease-out both;
+  }
+  :is(.dash-shade, .ct-overlay)[data-state=closed],
+  .mix-dialog[data-state=closed]::backdrop {
+    animation: home-shade-out 130ms ease-in both;
+  }
+  @keyframes home-panel-in { from { opacity: 0; translate: 0 6px; } }
+  @keyframes home-panel-out { to { opacity: 0; translate: 0 4px; } }
+  @keyframes home-shade-in { from { opacity: 0; } }
+  @keyframes home-shade-out { to { opacity: 0; } }
+}
+
+.dash-edit .dash-body { overscroll-behavior: contain; }

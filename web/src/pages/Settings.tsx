@@ -26,6 +26,7 @@ function RuleSection({ kind, items, onSave, onAdd, onRemove, onSaveParent }: {
 }) {
   const [name, setName] = useState("");
   const [keywords, setKeywords] = useState("");
+  const [removing,setRemoving] = useState<number>();
   const Title = kind === "category" ? "Categories" : "Vendor groups";
   const namePh = kind === "category" ? "New category name" : "New vendor name";
   const kwPh = kind === "category" ? "Category keywords" : "Vendor keywords";
@@ -59,8 +60,11 @@ function RuleSection({ kind, items, onSave, onAdd, onRemove, onSaveParent }: {
               style={{ ...pill, width: 130 }}
             />
           )}
-          <button onClick={() => onRemove(r)} aria-label={`Remove ${kind} ${r.name}`}
-            style={{ border: "none", background: "none", color: "var(--fl-muted)", cursor: "pointer", fontSize: 16, lineHeight: 1 }}>✕</button>
+          {removing === r.id ? <div role="group" className="calm-actions">
+            <span>Remove {r.name} for everyone?</span>
+            <button className="calm-button secondary" onClick={()=>setRemoving(undefined)}>Cancel</button>
+            <button className="calm-button" onClick={()=>{setRemoving(undefined);onRemove(r);}}>Confirm removal</button>
+          </div> : <button className="budget-edit" onClick={() => setRemoving(r.id)} aria-label={`Remove ${kind} ${r.name}`}>Remove</button>}
         </div>
       ))}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", borderTop: "1px solid var(--fl-line)", paddingTop: 10 }}>
@@ -73,6 +77,7 @@ function RuleSection({ kind, items, onSave, onAdd, onRemove, onSaveParent }: {
 }
 
 export default function Settings({ beforeSections }: { beforeSections?: ReactNode } = {}) {
+  const [group,setGroup] = useState(beforeSections ? 'Preferences' : 'People');
   const { personId: activePersonId } = usePersona();
   const { currency, setCurrency } = useCurrency();
   const [people, setPeople] = useState<Person[]>([]);
@@ -109,7 +114,7 @@ export default function Settings({ beforeSections }: { beforeSections?: ReactNod
   const loadPeople = useCallback(() => getPeople().then(setPeople).catch(() => setPeople([])), []);
   useEffect(() => { loadPeople(); }, [loadPeople]);
 
-  // Default the selected person once people arrive (e.g. Joint -> first person).
+
   useEffect(() => {
     if (selected == null && people.length > 0) setSelected(people[0].id);
   }, [people, selected]);
@@ -130,17 +135,18 @@ export default function Settings({ beforeSections }: { beforeSections?: ReactNod
     <div className="finance-settings" style={{ display: "grid", gap: 16 }}>
       <header style={{ display: "flex", alignItems: "baseline", gap: 12 }}>
         <h1 style={{ fontWeight: 800, letterSpacing: "-0.03em", fontSize: 24, margin: 0 }}>Settings</h1>
-        <span style={{ color: "var(--fl-muted)", fontSize: 13 }}>people, categories & vendor groups</span>
       </header>
 
-      {beforeSections}
-
+      {beforeSections && <nav className="planning-nav" aria-label="Settings sections">{['Preferences','People','Money','Categories','Vendor groups'].map(name=>
+        <button key={name} aria-pressed={group===name} onClick={()=>setGroup(name)}>{name}</button>)}</nav>}
+      <div className="settings-group" hidden={group!=='Preferences'}>{beforeSections}</div>
       {untracked > 0 && (
         <Banner tone="warn" icon={<span style={{ fontWeight: 800 }}>!</span>}>
-          <strong style={{ fontWeight: 700 }}>{untracked.toLocaleString()}</strong> {untracked === 1 ? "transaction predates" : "transactions predate"} file tracking and aren't tied to a statement. Review these rows in Transactions before importing the same statements again; older untracked rows are not automatically merged with a new import.
+          <strong style={{ fontWeight: 700 }}>{untracked.toLocaleString()}</strong> {untracked === 1 ? "transaction predates" : "transactions predate"} file tracking and aren't tied to a statement. Review these rows in Ledger before reimporting. The app cannot automatically merge older untracked rows.
         </Banner>
       )}
 
+      <div className="settings-group" hidden={!!beforeSections && group!=='People'}>
       <section className="frosted-card" style={{ padding: 20, display: "grid", gap: 10 }}>
         <h2 style={h2}>People</h2>
         {people.map((p) => (
@@ -155,6 +161,8 @@ export default function Settings({ beforeSections }: { beforeSections?: ReactNod
         ))}
       </section>
 
+      </div>
+      <div className="settings-group" hidden={!!beforeSections && group!=='Money'}>
       <section className="frosted-card" style={{ padding: 20, display: "grid", gap: 12 }}>
         <h2 style={h2}>Money</h2>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -206,6 +214,8 @@ export default function Settings({ beforeSections }: { beforeSections?: ReactNod
         </div>
       </section>
 
+      </div>
+      <div className="settings-group" hidden={!!beforeSections && group!=='Categories'}>
       <RuleSection
         kind="category"
         items={categories}
@@ -215,6 +225,8 @@ export default function Settings({ beforeSections }: { beforeSections?: ReactNod
         onSaveParent={(r, parent) => { if (selected != null && parent !== (r.parent ?? "")) upsertCategory({ personId: selected, name: r.name, keywords: r.keywords ?? "", parent }).then(loadRules); }}
       />
 
+      </div>
+      <div className="settings-group" hidden={!!beforeSections && group!=='Vendor groups'}>
       <RuleSection
         kind="vendor"
         items={vendors}
@@ -222,6 +234,7 @@ export default function Settings({ beforeSections }: { beforeSections?: ReactNod
         onAdd={(name, keywords) => { if (selected != null) upsertVendor({ personId: selected, name, keywords }).then(loadRules); }}
         onRemove={(r) => deleteVendor(r.id).then(loadRules)}
       />
+      </div>
     </div>
   );
 }

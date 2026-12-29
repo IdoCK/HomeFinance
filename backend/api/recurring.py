@@ -34,7 +34,8 @@ def review_charge(body: Review):
 def list_recurring(person_id: Optional[int] = None, display: str = "USD"):
     txns = fx.base_txns(db.get_effective_transactions(person_id))
     f = require_money(txns, display)
-    recurring, _ = review.detect(txns, person_id)
+    saved = review.reviews(person_id)
+    recurring, _ = review.detect(txns, person_id, saved_reviews=saved, include_owners=True)
     committed = analytics.committed_monthly(recurring)
     anomalies = analytics.recurring_anomalies(recurring)
     bills_due = analytics.bills_due_this_month(recurring)
@@ -47,7 +48,7 @@ def list_recurring(person_id: Optional[int] = None, display: str = "USD"):
         bills_due = {"count": bills_due["count"], "amount": round(bills_due["amount"] * f, 2)}
     return {
         "charges": charges,
-        "reviews": review.reviews(person_id),
+        "reviews": saved,
         "committed": committed,
         "anomalies": anomalies,
         "bills_due": bills_due,

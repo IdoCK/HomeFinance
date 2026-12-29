@@ -20,7 +20,7 @@ from openpyxl import Workbook
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-MENU_ACCENTS = {'joint': '#364c61', 'you': '#354f8a', 'spouse': '#64497c'}
+MENU_ACCENTS = {'joint': '#81d1f0', 'you': '#89ceff', 'spouse': '#ffb95f'}
 
 
 def _fixture_helpers():
@@ -108,13 +108,16 @@ def _browser(base, directory):
         picker.get_by_label('Year', exact=True).select_option('2018')
         picker.get_by_role('button', name='January 2018', exact=True).click()
         expect(page.get_by_role('heading', name='January 2018', exact=True)).to_be_visible()
-        menu = page.locator('#calm-navigation')
+        menu = page.locator('.ls-bar')
         for label, persona in [('Household', 'joint'), ('Legacy B', 'spouse'), ('Legacy A', 'you')]:
             page.get_by_role('button', name=label, exact=True).click()
             expect(page.locator('html')).to_have_attribute('data-persona', persona)
-            expect(menu).to_have_attribute('data-menu-persona', persona)
-            expect(menu).to_have_css('--brand-accent', MENU_ACCENTS[persona])
-            expect(page.locator('html')).to_have_css('--brand-accent', '#465b91')
+            expect(menu).to_have_attribute('data-member', persona)
+            selected = menu.get_by_role('button', name=label, exact=True)
+            expect(selected).to_have_attribute('aria-pressed', 'true')
+            accent = MENU_ACCENTS[persona].lstrip('#')
+            red, green, blue = bytes.fromhex(accent)
+            expect(selected).to_have_css('background-color', f'rgb({red}, {green}, {blue})')
         page.wait_for_load_state('networkidle')
         page.evaluate("""()=>{let e=document.createElement('div');e.textContent='ISOLATED EXECUTABLE UPGRADE FIXTURE - EXAMPLE AMOUNTS';e.style.cssText='position:fixed;bottom:0;left:0;right:0;z-index:99999;background:#ffe19a;color:#262329;text-align:center;padding:5px;font:700 12px sans-serif';document.body.append(e)}""")
         page.screenshot(path=str(directory / 'frozen-upgrade-home.png'), full_page=True)
@@ -184,7 +187,7 @@ def run(exe, work_dir, browser_check=False, startup_timeout=180):
             css = '\n'.join(styles)
             assert '.persona-rail' in css, 'Packaged frontend is missing the household selector'
             for persona, accent in MENU_ACCENTS.items():
-                assert accent in css, f'Packaged frontend is missing the {persona} menu accent'
+                assert accent in css.lower(), f'Packaged frontend is missing the {persona} menu accent'
             for path in ['/analysis', '/transactions', '/plan', '/settings', '/homefinancelogo.png', '/api/guide']:
                 response = client.get(path)
                 response.raise_for_status()
@@ -218,6 +221,10 @@ def run(exe, work_dir, browser_check=False, startup_timeout=180):
             assert fixture._snapshot(database, baseline) == baseline
             report['checks'].append('combined CSV, multi-sheet XLSX and genuine XLS parse correctly without saving financial rows')
             report['parsed_row_counts'] = counts
+        layout = dict(version=1, headlines=["spend"], widgets=[{"kind": "mix"}], excluded=["Rent"])
+        response = httpx.put(base + '/api/dashboard', json=dict(layout=layout, revision=0), timeout=20)
+        response.raise_for_status()
+        assert httpx.get(base + '/api/dashboard?person_id=1').json()['layout'] is None
         if browser_check:
             report['browser'] = _browser(base, work_dir)
         _stop(process)
@@ -230,6 +237,8 @@ def run(exe, work_dir, browser_check=False, startup_timeout=180):
         response.raise_for_status()
         assert response.json()['summary']['spend'] == 80
         assert fixture._snapshot(database, baseline) == baseline
+        assert httpx.get(base + '/api/dashboard').json()['layout']['excluded'] == ['Rent']
+        report['checks'].append('dashboard preferences survive restart and remain separate from personal views')
         report['checks'].append('second executable launch retains old records and cache at exe-adjacent data path, independent of working directory')
         report['status'] = 'passed'
     except BaseException as error:

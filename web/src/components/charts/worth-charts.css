@@ -1,0 +1,135 @@
+.worth-history,
+.worth-projection,
+.worth-plot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 12px;
+  color: var(--fl-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.worth-projection {
+  padding: clamp(14px, 3vw, 24px);
+}
+
+.worth-projection h2 {
+  margin: 0;
+  font: 600 18px/1.25 var(--font-heading);
+}
+
+.worth-tools,
+.worth-tools [role="group"],
+.worth-compare,
+.worth-reading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.worth-tools {
+  justify-content: space-between;
+}
+
+.worth-tools [role="group"] {
+  padding: 3px;
+  gap: 2px;
+  background: var(--fl-frame);
+  border-radius: 6px;
+}
+
+.worth-tools button {
+  background: transparent;
+  color: var(--fl-muted);
+  min-height: 34px;
+  min-width: 42px;
+  padding: 5px clamp(6px, 1vw, 12px);
+  border: 0;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.worth-tools button:hover {
+  background: var(--surface-container-high);
+}
+
+.worth-tools button[aria-pressed="true"] {
+  color: var(--on-primary);
+  background: var(--primary);
+}
+
+.worth-tools button:focus-visible,
+.worth-scrub:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.worth-note,
+.worth-reading,
+.worth-compare {
+  margin: 0;
+  font-size: 13px;
+  color: var(--fl-muted);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.worth-reading strong {
+  color: var(--fl-ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.worth-compare {
+  align-items: flex-start;
+  gap: 10px 36px;
+  padding-top: 12px;
+  border-top: 1px solid var(--fl-line);
+}
+
+.worth-compare strong {
+  font-size: clamp(17px, 2vw, 21px);
+  font-weight: 600;
+  color: var(--fl-ink);
+  letter-spacing: -0.02em;
+}
+
+.worth-key {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.worth-key::before {
+  content: "";
+  width: 22px;
+  border-top: 3px solid var(--primary);
+}
+
+.worth-key-base::before {
+  border-top: 2px dashed var(--fl-muted);
+}
+
+.worth-scrub {
+  cursor: crosshair;
+  touch-action: pan-y;
+  user-select: none;
+  min-width: 0;
+}
+
+.worth-scrub > div {
+  pointer-events: none;
+}
+
+.calm-shell .calm-main .worth-scrub .recharts-cartesian-axis-tick-label text {
+  font-size: 12px;
+}
+
+.worth-compare > div:first-child { flex: 0 1 310px; }
+
+@media (pointer: coarse) {
+  .worth-tools button { min-height: 42px; }
+}

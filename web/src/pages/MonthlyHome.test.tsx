@@ -2,11 +2,11 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import MonthlyHome from './MonthlyHome';
 
 const mocks = vi.hoisted(() => ({ home: vi.fn(), history: vi.fn(), planning: vi.fn(), pull: vi.fn(), action: vi.fn(), personId: undefined as number | undefined }));
-vi.mock('@/lib/api', () => ({ apiGet: (path: string) => path === '/home/category-history' ? mocks.history() : mocks.planning().then((plan: { settings: object }) => plan.settings) }));
+vi.mock('@/lib/api', () => ({ apiGet: (path: string) => path === '/dashboard' ? Promise.resolve({revision:0,layout:null}) : path === '/home/category-history' ? mocks.history() : mocks.planning().then((plan: { settings: object }) => plan.settings) }));
 vi.mock('@/lib/home-api', () => ({ getMonthlyHome: mocks.home }));
 vi.mock('@/lib/planning-api', () => ({ getPlanning: mocks.planning, pullSources: mocks.pull, actOnInsight: mocks.action }));
 vi.mock('@/lib/persona', () => ({ usePersona: () => ({ personId: mocks.personId, label: mocks.personId ? 'Dom' : 'Household' }) }));
@@ -21,19 +21,59 @@ const blank = () => ({ month: '2020-02', current_month: '2026-11', as_of: '2026-
   coverage: { status: 'empty', complete: null, transaction_count: 0, missing_rates: 0, excluded_count: 0, first_transaction: null, last_transaction: null, note: 'Recorded transactions only. Account and statement coverage has not been verified.' }, plan_note: 'No saved plan for this month. Current budgets are not a historical plan.' });
 const current = () => ({ month: '2026-11', as_of: '2026-11-02', currency: 'USD', cash: { accessible: null, protected: 0, available: null, configured_accounts: 0 }, comfortable_spending: null, settings: { refresh_on_open: false }, coverage: {}, obligations: [], worth_a_look: null, assumptions: ['Balances are recorded snapshots.'] });
 function show() { return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><MonthlyHome /></MemoryRouter></QueryClientProvider>); }
-beforeEach(() => { vi.clearAllMocks(); mocks.personId = undefined; mocks.home.mockResolvedValue(blank()); mocks.planning.mockResolvedValue(current()); mocks.pull.mockResolvedValue({ results: [] }); });
+beforeEach(() => { vi.clearAllMocks(); mocks.personId = undefined; mocks.home.mockResolvedValue(blank()); mocks.history.mockResolvedValue({}); mocks.planning.mockResolvedValue(current()); mocks.pull.mockResolvedValue({ results: [] }); });
+
+afterEach(()=>vi.unstubAllGlobals());
+function saveMock() {
+  const put=vi.fn(async(_url,init)=>{
+    const request=JSON.parse(init.body);
+    return {ok:true,json:async()=>({...request,revision:request.revision+1})};
+  });
+  vi.stubGlobal('fetch',put);
+  return put;
+}
+
+test('personal Home compares categories in place without the overlap or payer view', async () => {
+  saveMock();
+  mocks.personId = 1;
+  const base = blank();
+  mocks.home.mockImplementation(({month}) => Promise.resolve({...base, month:month ?? base.month,
+    person_id:1, coverage:{...base.coverage,transaction_count:2,status:'unverified'}}));
+  mocks.history.mockResolvedValue({
+    '2020-01':{full:{Groceries:32,Housing:1000}},
+    '2020-02':{full:{Groceries:42,Housing:1000}},
+  });
+  show();
+  const plot = await screen.findByRole('slider',{name:'Inspect monthly category spending'});
+  expect(screen.queryByText('Category overlap')).toBeNull();
+  expect(screen.queryByRole('button',{name:'Show spending by person'})).toBeNull();
+  expect(plot).toHaveAttribute('aria-valuetext',expect.stringContaining('Groceries $42'));
+  plot.focus();
+  await userEvent.keyboard('{ArrowLeft}');
+  expect(plot).toHaveAttribute('aria-valuetext',expect.stringContaining('Groceries $32'));
+  await userEvent.click(screen.getByRole('button',{name:'Expand category trends'}));
+  expect(screen.getByRole('dialog',{name:'Category trends'})).toBeVisible();
+  await userEvent.click(screen.getByRole('button',{name:'Housing'}));
+  await waitFor(()=>expect(screen.getByRole('button',{name:'Housing'})).toHaveAttribute('aria-pressed','true'));
+  await userEvent.keyboard('{Escape}');
+  await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+  await userEvent.click(screen.getByRole('button',{name:'Previous month'}));
+  await screen.findByRole('heading',{level:1,name:'January 2020'});
+  await waitFor(() => expect(screen.getAllByRole('slider',{name:'Inspect monthly category spending'})).toHaveLength(1));
+  expect(screen.getByRole('slider')).toHaveAttribute('aria-valuemax','0');
+});
 
 test('empty historical month shows unavailable actuals and no invented plan without current cash panels', async () => {
   show();
   expect(await screen.findByRole('heading', { level: 1, name: 'February 2020' })).toBeInTheDocument();
   expect(screen.getByText(/no recorded activity for this month/i)).toBeInTheDocument();
-  expect(screen.getByText(/no saved plan for this month/i)).toBeInTheDocument();
+  expect(screen.queryByText(/no saved plan for this month/i)).toBeNull();
   expect(screen.queryByRole('meter')).not.toBeInTheDocument();
   expect(screen.queryByRole('table', { name: /exact monthly values/i })).not.toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: 'Where the spending went' })).not.toBeInTheDocument();
   expect(screen.queryByText(/current cash context/i)).toBeNull();
   expect(screen.queryByText('Calculation and plan basis')).toBeNull();
-  expect(screen.getByRole('link', { name: 'Trends' })).toHaveAttribute('href', '/trends');
+  expect(screen.queryByRole('link', { name: 'Trends' })).toBeNull();
 });
 
 test('month title and arrows move between consecutive months across a year boundary', async () => {
@@ -49,7 +89,7 @@ test('month title and arrows move between consecutive months across a year bound
 
   await userEvent.click(next);
   expect(title).toHaveTextContent('January 2020');
-  await waitFor(() => expect(mocks.home).toHaveBeenLastCalledWith({ month: '2020-01', display: 'USD', personId: undefined }));
+  expect(mocks.home).not.toHaveBeenCalledWith({ month: '2020-01', display: 'USD', personId: undefined });
   expect(screen.getByRole('button', { name: 'Previous month' })).toBe(previous);
   expect(screen.getByRole('button', { name: 'Next month' })).toBe(next);
 });
@@ -60,17 +100,13 @@ test('signed category drill shows merchants without source rows and restores ini
     coverage: { ...data.coverage, status: 'unverified', transaction_count: 1 }, categories: [{ id: 'Shopping', name: 'Shopping', spend: -20, previous: 0, change: -20,
       trend: [], merchants: [{ name: 'Store', spend: -20 }], rows: [{ id: 42, date: '2020-02-10', description: 'Store refund', person: 'Dom', amount: 20, native_amount: 75, native_currency: 'ILS' }] }] });
   show();
-  const trigger = await screen.findByRole('button', { name: /explore shopping/i });
+  const trigger = await screen.findByRole('button', { name:'All spending categories' });
   await userEvent.click(trigger);
-  expect(screen.getByRole('heading', { name: /^Shopping$/ })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button',{name:/Shopping/}));
   expect(screen.queryByText('Store refund')).toBeNull();
-  expect(screen.getByText('Store')).toBeInTheDocument();
-  const pullButton = screen.getByRole('button', { name: 'Pull latest' });
-  await userEvent.click(pullButton);
-  await waitFor(() => expect(mocks.home.mock.calls.length).toBeGreaterThan(1));
-  expect(screen.getByRole('button', { name: 'Pull latest' })).toHaveFocus();
-  await userEvent.click(screen.getByRole('button', { name: /back to categories/i }));
-  await waitFor(() => expect(screen.getByRole('button', { name: /explore shopping/i })).toHaveFocus());
+  expect(screen.getByText('Store')).toBeVisible();
+  await userEvent.click(screen.getByRole('button',{name:'Close spending mix'}));
+  await waitFor(()=>expect(trigger).toHaveFocus());
 });
 
 test('read failure offers retry and pull latest refreshes the analytical query', async () => {
@@ -84,7 +120,7 @@ test('read failure offers retry and pull latest refreshes the analytical query',
   await waitFor(() => expect(mocks.home.mock.calls.length).toBeGreaterThan(calls));
 });
 
-test('simplified Home keeps monthly charts and puts optional context behind disclosures', async () => {
+test('Home keeps comparison charts together and omits planning modules', async () => {
   const data = blank();
   mocks.home.mockResolvedValue({ ...data, summary: { income: 100, spend: 20, net: 80, plan: null, remaining_plan: null },
     series: [{ month: '2020-02', income: 100, spend: 20, net: 80, plan: null, status: 'unverified' }],
@@ -95,9 +131,7 @@ test('simplified Home keeps monthly charts and puts optional context behind disc
   show();
   expect(await screen.findByText('Comparison chart')).toBeVisible();
   expect(screen.queryByText('Protected reserves')).toBeNull();
-  const toggle = screen.getByText('Category changes');
-  expect(toggle.closest('details')).not.toHaveAttribute('open');
-  await userEvent.click(toggle);
+  expect(screen.getByText('Category changes')).toBeVisible();
   expect(screen.getByText(/both months need recorded amounts/i)).toBeVisible();
 });
 
@@ -109,10 +143,11 @@ test('manual sources are not reported as failed refreshes', async () => {
   expect(screen.queryByText(/could not finish updating/i)).toBeNull();
 });
 
-test('an overrun keeps its cents and the signed plan variance', async () => {
+test('a plan overrun does not replace the recorded cash flow', async () => {
   mocks.home.mockResolvedValue({ ...blank(), summary: { income: 1000, spend: 540.7, net: 459.3, plan: 100, remaining_plan: 0, plan_variance: -440.7 } });
   show();
-  expect((await screen.findByText(/above plan/i))).toHaveTextContent('$440.70 above plan');
+  expect(await screen.findByText('+$459.30')).toBeVisible();
+  expect(screen.queryByText(/above plan/i)).toBeNull();
 });
 
 test('select all lives inside the comparison picker and still allows individual toggles', async () => {
@@ -142,4 +177,95 @@ test('select all lives inside the comparison picker and still allows individual 
   await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
   await userEvent.click(screen.getByRole('button', { name: 'Done' }));
   expect(screen.getByRole('button', { name: 'Compare with previous month' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('overview shows recorded totals and opens a selected category without leaving Overview', async () => {
+  const data = blank();
+  mocks.home.mockResolvedValue({ ...data, summary: { income: 100, spend: 25, net: 75, plan: null, remaining_plan: null },
+    composition: 'composition', coverage: { ...data.coverage, transaction_count: 1 },
+    categories: [{ id: 'food', name: 'Food', spend: 25, trend: [], merchants: [{ name: 'Market', spend: 25 }], rows: [] }] });
+  show();
+  expect(await screen.findByRole('heading', {name: 'Spending mix'})).toBeVisible();
+  expect(screen.getByRole('region', {name: 'Monthly funds summary'})).toHaveTextContent('+$75.00');
+  expect(screen.getByText('75.0%')).toBeVisible();
+  await userEvent.click(screen.getByRole('button', {name: 'Food 100%'}));
+  expect(screen.queryByRole('button', {name: 'Deep dive'})).toBeNull();
+  expect(screen.getByText('Market')).toBeVisible();
+  expect(screen.getByRole('dialog')).toBeVisible();
+  await userEvent.click(screen.getByRole('button', {name: 'Close spending mix'}));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByRole('heading', {name: 'Category trends'})).toBeVisible();
+  expect(screen.queryByRole('button',{name:'Show spending by person'})).toBeNull();
+  expect(screen.queryByText('Other spending')).toBeNull();
+});
+
+test('customize a dashboard, cancel, save the pie preference, and restore defaults',async()=>{
+  mocks.home.mockResolvedValue({...blank(),summary:{income:400,spend:210,net:190},composition:'composition',
+    coverage:{...blank().coverage, transaction_count:2},categories:['Rent','Food'].map((name,i)=>({
+      id:name,name,spend:i?10:200,trend:[],merchants:[],rows:[]
+    }))});
+  const put=vi.fn(async(_url,init)=>({ok:true,json:async()=>({...JSON.parse(init.body),revision:1})}));
+  vi.stubGlobal('fetch',put);
+  try {
+    show();
+    const click=async(name:string)=>userEvent.click(await screen.findByRole('button',{name}));
+    expect(await screen.findByRole('button',{name:'Food 100%'})).toBeVisible();
+    await click('Edit dashboard');
+    await click('Remove Spending mix');
+    await click('Cancel');
+    expect(put).not.toHaveBeenCalled();
+    await click('Edit categories');
+    await click('Show all');
+    await click('Save dashboard');
+    expect(await screen.findByRole('button',{name:'Rent 95%'})).toBeVisible();
+    expect(screen.getByRole('region',{name:'Monthly funds summary'})).toHaveTextContent('$210.00');
+    await click('Edit dashboard');
+    await click('Remove Category trends');
+    await click('Add chart');
+    await click('Move Spending up');
+    await click('Save dashboard');
+    await waitFor(()=>expect(screen.queryByText('Category trends')).toBeNull());
+    const body=JSON.parse(put.mock.calls[1][1].body);
+    expect(put.mock.calls[1][0]).toBe('/api/dashboard');
+    expect(body.layout.widgets[3]).toMatchObject({kind:'metric',metric:'spend',chart:'bar'});
+    await click('Edit dashboard');
+    await click('Restore defaults');
+    await click('Save dashboard');
+    expect(await screen.findByRole('button',{name:'Food 100%'})).toBeVisible();
+  } finally {vi.unstubAllGlobals();}
+});
+
+test('reordering from the grip and selecting trend categories persist together for a member',async()=>{
+  mocks.personId=2;
+  const put=saveMock();
+  mocks.home.mockResolvedValue({...blank(),person_id:2,coverage:{...blank().coverage,transaction_count:2}});
+  mocks.history.mockResolvedValue({'2020-02':{full:{Food:15, Housing:600}}});
+  show();
+  const handle=await screen.findByRole('button',{name:'Reorder Category changes'});
+  handle.focus();
+  await userEvent.keyboard('{ArrowLeft}');
+  await waitFor(()=>expect(put).toHaveBeenCalledTimes(1));
+  expect(put.mock.calls[0][0]).toBe('/api/dashboard?person_id=2');
+  expect(JSON.parse(put.mock.calls[0][1].body).layout.widgets[0].kind).toBe('changes');
+  expect(handle).toHaveFocus();
+  await userEvent.click(screen.getByRole('button',{name:'Select trend categories'}));
+  await userEvent.click(screen.getByRole('button',{name:'Housing'}));
+  await waitFor(()=>expect(put).toHaveBeenCalledTimes(2));
+  expect(JSON.parse(put.mock.calls[1][1].body)).toMatchObject({revision:1,layout:{trends:['Food','Housing']}});
+  await userEvent.click(screen.getByRole('button',{name:'Done'}));
+  await userEvent.click(screen.getByRole('button',{name:'Remove Food from trends'}));
+  await waitFor(()=>expect(put).toHaveBeenCalledTimes(3));
+  expect(JSON.parse(put.mock.calls[2][1].body).layout.trends).toEqual(['Housing']);
+  expect(screen.getByRole('button',{name:'Remove Housing from trends'})).toBeDisabled();
+});
+
+test('failed direct saves roll back without hiding the editor',async()=>{
+  vi.stubGlobal('fetch',vi.fn(async()=>({ok:false,status:409})));
+  mocks.home.mockResolvedValue({...blank(),coverage:{...blank().coverage,transaction_count:2}});
+  show();
+  const handle=await screen.findByRole('button',{name:'Reorder Spending mix'});
+  handle.focus();
+  await userEvent.keyboard('{ArrowRight}');
+  expect(await screen.findByRole('alert')).toHaveTextContent('another window');
+  expect(screen.getAllByRole('button',{name:/^Reorder/})[0]).toBe(handle);
 });

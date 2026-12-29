@@ -43,6 +43,8 @@ def test_ils_budget_paced_against_usd_equivalent(client, monkeypatch):
     rows = client.get("/api/budgets", params={"person_id": pid}).json()
     g = next(b for b in rows if b["category"] == "Groceries")
 
+    assert g["native_amount"] == ILS_BUDGET
+    assert g["currency"] == "ILS"
     # The budget field must be the USD-converted amount, not the raw ILS amount
     # ₪1000 / 3.7 ≈ 270.27 USD — allow ±0.05 for rounding
     assert abs(g["budget"] - ILS_BUDGET_IN_USD) < 0.05, (

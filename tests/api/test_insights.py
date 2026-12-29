@@ -3,6 +3,34 @@ import json
 from modules import ai_insights
 
 
+def test_preview_compares_equal_days_and_marks_unavailable_changes(client, people):
+    from modules import database as db
+    person = people[0]["id"]
+    db.add_transactions(person, [
+        dict(date=day, category=cat, amount=-amount, description="Private description", source="card")
+        for day, cat, amount in [
+            ("2026-11-01", "Groceries", 545.58), ("2026-11-23", "Groceries", 237.25),
+            ("2026-12-02", "Travel", 56), ("2026-12-16", "Groceries", 583.14),
+        ]
+    ])
+    payload = client.get("/api/insights/preview", params={"person_id": person}).json()["payload"]
+    summary = json.loads(payload)[0]
+    assert summary["comparison_period"] == {
+        "latest_month": "2026-12", "prior_month": "2026-11", "through_day": 16, "full_months": False,
+    }
+    assert summary["month_over_month_pct_change"] == {"Groceries": 6.9, "Travel": None}
+    assert "Private description" not in payload and "2026-12-02" not in payload
+
+
+def test_incomplete_currency_coverage_suppresses_trends():
+    from modules import analytics
+    rows = [dict(date="2026-12-03", category="Food", amount=None, source="card")]
+    summary = ai_insights.build_anonymized_summary("Person A", rows, [], analytics)
+    assert summary["rows_missing_conversion"] == 1
+    assert summary["comparison_period"] is None
+    assert summary["month_over_month_pct_change"] == {}
+
+
 def test_preview_returns_payload_and_available_flag(client, people):
     r = client.get("/api/insights/preview", params={"person_id": people[0]["id"]})
     assert r.status_code == 200

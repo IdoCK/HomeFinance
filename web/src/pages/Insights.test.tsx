@@ -26,7 +26,7 @@ afterEach(() => {
 test("shows the hero and the exact payload that would be sent", async () => {
   getInsightsPreview.mockResolvedValue({ payload: '{"who":"Person A"}', available: true });
   render(<Insights />);
-  await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'AI insights' })).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: /AI insights/ })).toBeInTheDocument());
   expect(screen.getByText(/"who":"Person A"/)).toBeInTheDocument();
 });
 
@@ -34,7 +34,9 @@ test("Generate calls generateInsights and renders the returned text", async () =
   getInsightsPreview.mockResolvedValue({ payload: "{}", available: true });
   generateInsights.mockResolvedValue({ text: "You saved 24% this month." });
   render(<Insights />);
-  await waitFor(() => expect(screen.getByRole("button", { name: /generate insights/i })).toBeEnabled());
+  expect(screen.getByRole("button", {name:/generate insights/i})).toBeDisabled();
+  await userEvent.click(await screen.findByRole('checkbox'));
+  expect(screen.getByRole("button", {name:/generate insights/i})).toBeEnabled();
   await userEvent.click(screen.getByRole("button", { name: /generate insights/i }));
   expect(generateInsights).toHaveBeenCalledWith(1);
   await waitFor(() => expect(screen.getByText("You saved 24% this month.")).toBeInTheDocument());
@@ -44,7 +46,7 @@ test("without the CLI the button is disabled and explains why", async () => {
   getInsightsPreview.mockResolvedValue({ payload: "{}", available: false });
   render(<Insights />);
   await waitFor(() => expect(screen.getByRole("button", { name: /generate insights/i })).toBeDisabled());
-  expect(screen.getByText(/install claude code to enable/i)).toBeInTheDocument();
+  expect(await screen.findByText(/install claude code to enable/i)).toBeInTheDocument();
 });
 
 test("renders Markdown insights as formatted elements, not raw tokens", async () => {
@@ -53,7 +55,9 @@ test("renders Markdown insights as formatted elements, not raw tokens", async ()
     text: "## Snapshot\n\n**Spending** is up.\n\n| Category | Total |\n|---|---|\n| Rent | 100 |\n",
   });
   render(<Insights />);
-  await waitFor(() => expect(screen.getByRole("button", { name: /generate insights/i })).toBeEnabled());
+  expect(screen.getByRole("button", {name:/generate insights/i})).toBeDisabled();
+  await userEvent.click(await screen.findByRole('checkbox'));
+  expect(screen.getByRole("button", {name:/generate insights/i})).toBeEnabled();
   await userEvent.click(screen.getByRole("button", { name: /generate insights/i }));
 
   // Heading becomes a real <h2>, GFM table renders, bold becomes <strong>.

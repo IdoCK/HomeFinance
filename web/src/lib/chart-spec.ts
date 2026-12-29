@@ -127,7 +127,7 @@ export function resolveChart(spec: ChartSpec, sources: ChartSources): ResolvedCh
       return {
         shape: "time",
         labels: s.map((p) => p.month),
-        series: [{ name: "Savings rate", values: s.map((p) => Math.round((p.savings_rate ?? 0) * 100)), color: "var(--persona-solid)" }],
+        series: [{ name: "Savings rate", values: s.map((p) => p.savings_rate == null ? null : Math.round(p.savings_rate * 100)), color: "var(--persona-solid)" }],
         partial: s.map((p) => !p.complete),
         empty: s.length === 0,
       };
@@ -145,16 +145,25 @@ export function resolveChart(spec: ChartSpec, sources: ChartSources): ResolvedCh
       const months = tail(categoryTrend?.months ?? [], n);
       const offset = (categoryTrend?.months.length ?? 0) - months.length;
       const series = (categoryTrend?.series ?? [])
-        .slice(0, MAX_CATEGORY_SERIES)
-        .map((s) => ({ name: s.name, values: s.values.slice(offset), total: s.total }));
+        .map((s) => {
+          const values = s.values.slice(offset);
+          return { name: s.name, values, total: values.reduce((sum, v) => sum + v, 0) };
+        })
+        .filter(s => s.values.some(v => v !== 0))
+        .sort((a, b) => b.total - a.total)
+        .slice(0, MAX_CATEGORY_SERIES);
       return { shape: "time", labels: months, series, empty: series.length === 0 || months.length === 0 };
     }
     case "category_share": {
       const items = Object.entries(overview?.by_category ?? {})
         .map(([name, value]) => ({ name, value }))
         .filter((d) => d.value > 0)
-        .sort((a, b) => b.value - a.value)
-        .slice(0, MAX_CATEGORY_SERIES);
+        .sort((a, b) => b.value - a.value);
+      if (items.length > MAX_CATEGORY_SERIES) {
+        const rest = items.splice(MAX_CATEGORY_SERIES - 1);
+        const name = items.some(item => item.name === "Other") ? "Remaining categories" : "Other";
+        items.push({ name, value: rest.reduce((sum, item) => sum + item.value, 0) });
+      }
       return { shape: "category", items, empty: items.length === 0 };
     }
   }

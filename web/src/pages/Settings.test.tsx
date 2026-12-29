@@ -105,6 +105,8 @@ test("deleting a category calls deleteCategory", async () => {
   render(<Settings />);
   await waitFor(() => expect(screen.getByText("Groceries")).toBeInTheDocument());
   await userEvent.click(screen.getByRole("button", { name: /remove category Groceries/i }));
+  expect(deleteCategory).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('button', {name:'Confirm removal'}));
   expect(deleteCategory).toHaveBeenCalledWith(10);
 });
 

@@ -38,7 +38,8 @@ def build_anonymized_summary(label, transactions, goals, analytics):
     """
     cat_totals = analytics.category_totals(transactions)
     savings = analytics.monthly_savings(transactions)
-    mom = analytics.month_over_month_change(transactions)
+    missing_rates = sum(1 for t in transactions if t.get("amount") is None and t.get("included", True))
+    mom, comparison = ({}, None) if missing_rates else analytics.monthly_category_comparison(transactions)
     progress = analytics.goal_progress(goals)
 
     savings_summary = {}
@@ -66,6 +67,9 @@ def build_anonymized_summary(label, transactions, goals, analytics):
 
     return {
         "who": label,  # generic label only
+        "currency": "USD",
+        "rows_missing_conversion": missing_rates,
+        "comparison_period": comparison,
         "spending_by_category": {k: round(v, 2) for k, v in cat_totals.items()},
         "month_over_month_pct_change": {
             k: (round(v, 1) if v is not None else None) for k, v in mom.items()
@@ -81,7 +85,10 @@ SYSTEM_PROMPT = (
     "or raw transactions. Give concrete, encouraging, specific insights: where "
     "spending is trending, how each savings goal is progressing, and 3-5 "
     "actionable tips to reach the goals faster and cut costs. Be specific with "
-    "the numbers provided. Keep it concise and skimmable."
+    "the numbers provided. Use comparison_period for spending changes. For partial "
+    "periods compare only through the specified day. Never infer a change from a "
+    "missing percentage or present incomplete currency coverage as a full total. "
+    "Keep it concise and skimmable."
 )
 
 

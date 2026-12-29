@@ -12,10 +12,11 @@ type Props = {
   money: (value: HomeMoney) => string;
   color: (id: string) => string;
   scope: string;
+  initialCategory?: string;
 };
 
-export function SpendingBreakdown({ data, money, color, scope }: Props) {
-  const [detail, setDetail] = useState<{ id: string; open: boolean }>();
+export function SpendingBreakdown({ data, money, color, scope, initialCategory }: Props) {
+  const [detail, setDetail] = useState<{ id: string; open: boolean } | undefined>(initialCategory ? { id: initialCategory, open: true } : undefined);
   const heading = useRef<HTMLHeadingElement>(null);
   const category = data.categories.find(c => c.id === detail?.id);
   const open = Boolean(detail?.open && category);

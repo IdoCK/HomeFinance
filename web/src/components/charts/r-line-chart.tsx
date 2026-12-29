@@ -70,7 +70,7 @@ export function LineChart({
             <XAxis
               dataKey="x"
               tickFormatter={(v: string) => (v.length > 7 ? v.slice(5) : v)}
-              tick={{ fontSize: 9.5, fontWeight: 600, fill: "var(--fl-muted)" }}
+              tick={{ fontSize: 11, fontWeight: 600, fill: "var(--fl-muted)" }}
               tickLine={false}
               axisLine={false}
               interval="preserveStartEnd"
@@ -80,10 +80,10 @@ export function LineChart({
               <YAxis
                 domain={[domainMin, domainMax]}
                 tickFormatter={(v: number) => valueFormat(v)}
-                tick={{ fontSize: 9, fill: "var(--fl-muted)" }}
+                tick={{ fontSize: 11, fill: "var(--fl-muted)" }}
                 tickLine={false}
                 axisLine={false}
-                width={48}
+                width={78}
               />
             )}
             {/* Heavier zero baseline — never truncate the axis to exaggerate a trend. */}
@@ -120,7 +120,7 @@ export function LineChart({
                   type={curve}
                   stroke={s.color}
                   strokeWidth={2}
-                  dot={false}
+                  dot={s.values.includes(null) ? { r: 2 } : false}
                   activeDot={{ r: 3 }}
                   connectNulls={false}
                   {...chartMotion}
@@ -133,7 +133,7 @@ export function LineChart({
                   strokeWidth={2}
                   strokeDasharray="5 4"
                   strokeOpacity={0.85}
-                  dot={false}
+                  dot={s.values.includes(null) ? { r: 2 } : false}
                   activeDot={{ r: 3 }}
                   connectNulls={false}
                   {...chartMotion}
