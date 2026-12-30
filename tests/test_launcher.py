@@ -9,6 +9,8 @@ import run_app
 
 @pytest.fixture
 def launcher(monkeypatch):
+    # Real git subprocesses also start reader threads on Windows.
+    monkeypatch.setattr('modules.version.build_info', lambda: {"label": "test build"})
     frontend = Mock()
     choose_port = Mock(return_value=32123)
     thread = Mock()

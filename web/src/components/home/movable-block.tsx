@@ -31,6 +31,7 @@ export function MovableBlock({children, id, label, disabled, review, move}: Prop
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const shifts = new Map<HTMLElement, Animation>();
     let slot = from;
+    let committed = false;
     let anchor = origin;
     let x=event.clientX, y=event.clientY, frame=0;
     const preview = (next: number) => {
@@ -70,7 +71,10 @@ export function MovableBlock({children, id, label, disabled, review, move}: Prop
       source.style.removeProperty('transform');
       source.removeAttribute('data-lifted');
       grid.removeAttribute('data-dragging');
-      tiles.forEach(tile => tile.style.removeProperty('order'));
+      if (!committed) {
+        shifts.forEach(animation => animation.cancel());
+        tiles.forEach(tile => tile.style.removeProperty('order'));
+      }
     };
     const escape = (e: KeyboardEvent) => { if(e.key==='Escape') clear(); };
     let anchorScroll = scrollStart;
@@ -108,16 +112,17 @@ export function MovableBlock({children, id, label, disabled, review, move}: Prop
       const to = tiles[slot].dataset.block;
       const bounds = grid.getBoundingClientRect();
       const inside = x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom;
-      const commit = inside && slot !== from && to != null;
+      committed = inside && slot !== from && to != null;
       const last = source.getBoundingClientRect();
       clear();
-      if (commit) move(id, Number(to));
-      else shifts.forEach(animation => animation.cancel());
+      if (committed) move(id, Number(to));
       if (frame && !reduceMotion) {
-        const dest = commit ? anchor : source.getBoundingClientRect();
-        const top = last.top - dest.top + (commit ? window.scrollY - anchorScroll : 0);
-        source.animate([{transform:'translate('+(last.left-dest.left)+'px,'+top+'px)'}, {transform:'none'}],
-          {duration:180, easing:'cubic-bezier(.2,.8,.2,1)'});
+        const dest = source.getBoundingClientRect();
+        const top = last.top - dest.top;
+        source.animate([
+          {transform:'translate('+(last.left-dest.left)+'px,'+top+'px)', zIndex:10, opacity:.8},
+          {transform:'none', zIndex:10, opacity:1},
+        ], {duration:180, easing:'cubic-bezier(.2,.8,.2,1)'});
       }
     }
     handle.setPointerCapture(pointer);

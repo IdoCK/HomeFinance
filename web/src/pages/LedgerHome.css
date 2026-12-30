@@ -1,20 +1,22 @@
 .ls-home { --member:var(--primary); --other:var(--abby); gap:16px; color:var(--on-surface); }
 .ls-home[data-persona=you] { --member:var(--dom); --other:var(--primary); }
 .ls-home[data-persona=spouse] { --member:var(--abby); --other:var(--primary); }
-.ls-home .ls-header { display:grid; grid-template-columns:minmax(320px,1fr) minmax(0,1.68fr) auto; align-items:center; gap:16px; container-type:normal; }
-.ls-header > div:first-child { container-type:inline-size; width:100%; }
-.ls-header .mh-month-nav { max-width:420px; font-size:clamp(21px,calc((100cqi - 94px)/8.55),40px); }
+.ls-home .ls-header { display:grid; grid-template-columns:clamp(320px,29vw,380px) minmax(0,1fr) auto; align-items:center; gap:12px; container-type:normal; }
+.ls-header > div:first-child { container-type:inline-size; width:100%; gap:0; }
+.ls-header .mh-month-nav { max-width:380px; font-size:clamp(21px,calc((100cqi - 94px)/8.55),33px); }
 .ls-header .mh-month-title { font:600 1em/1.2 Rubik,sans-serif; letter-spacing:-.035em; }
 .ls-header .mh-month-arrow { color:var(--on-surface); }
 .ls-header .mh-month-arrow svg { width: .9em; height:.9em; }
 .ls-home .ls-header .ls-sub { font:400 12px/17px var(--font-sans); color:var(--fl-muted); display:flex; flex-wrap:wrap; align-items:center; gap:5px 8px; margin:6px 0 0; }
 .ls-sub .ls-badge { color:var(--member); background:color-mix(in srgb,var(--member) 10%,var(--panel)); }
 .ls-home .ls-funds,.ls-view,.ls-card,.ls-quick > *,.ls-icon { background:var(--panel); border:1px solid var(--rule); border-radius:4px; }
-.ls-home .ls-funds { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); padding-block:12px; container-type:inline-size; }
-.ls-funds > div { min-width:0; padding-inline:clamp(8px,2cqi,16px); }
+.ls-home .ls-funds { display:grid; align-self:stretch; align-content:center; min-height:80px; padding-block:11px; container-type:inline-size; }
+.ls-funds > div { min-width:0; padding-inline:clamp(8px,1.6cqi,16px); container-type:inline-size; }
 .ls-funds > div + div { border-left:1px solid var(--rule); }
 .ls-funds > div > span,.ls-card .ls-label { display:block; color:var(--fl-muted); font:600 11px/16px var(--font-sans); text-transform:uppercase; letter-spacing:.075em; }
-.ls-funds strong { display:block; font-size:clamp(14px,2.92cqi,22px); line-height:1.4; margin-top:3px; overflow-wrap:anywhere; }
+.ls-funds > div > span { font-size:clamp(11px,9cqi,13px); font-weight:700; letter-spacing:.055em; }
+/* Allow room for the sign, currency and cents in unusually long amounts. */
+.ls-funds strong { display:block; font-size:clamp(14px,calc(165cqi / max(11,var(--characters))),28px); line-height:1.2; margin-top:5px; overflow-wrap:anywhere; }
 .ls-home [data-tone=good] { color:var(--success); }
 .ls-home [data-tone=bad],.ls-metrics [data-up=true],.ls-budget-list [data-over=true] { color:var(--error); }
 .ls-home .ls-header .ls-view { width:auto; display:grid; gap:3px; padding:4px; }
@@ -119,10 +121,7 @@
   .ls-home .ls-header { display:grid; grid-template-columns:minmax(0,1fr); align-items:stretch; gap:10px; }
   .ls-home .ls-header .ls-view { grid-area:auto; grid-template-columns:1fr 1fr; }
   .ls-view button { justify-content:center; }
-  .ls-home .ls-funds { grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:repeat(2,max-content); gap:12px 0; }
-  .ls-funds > div:nth-child(3) { border:0; }
   .ls-funds > div { padding-inline:12px; }
-  .ls-funds strong { font-size:clamp(14px,4.7cqi,21px); }
   .ls-card { padding:14px; }
   .ls-grid,.ls-home { gap:12px; }
   .ls-inout { text-align:left; }

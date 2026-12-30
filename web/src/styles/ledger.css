@@ -348,7 +348,7 @@ body { background: var(--surface); font: 400 14px/20px var(--font-sans); font-va
 
 .ls-home .ls-cap .ls-big { display:inline; }
 .ls-home .ls-recent a { min-height:42px; font-size:13px; }
-.ls-home .ls-recent b,.ls-home .ls-days time,.ls-funds > div > span { font-size:12px; }
+.ls-home .ls-recent b,.ls-home .ls-days time { font-size:12px; }
 .ls-home .ls-history.pairs .ls-float { z-index:1; font-size:12px; }
 .ls-home .ls-history.pairs .ls-plot i:first-child { background:var(--primary); }
 .ls-home .ls-legend .ls-key:first-child { --choice:var(--primary); }

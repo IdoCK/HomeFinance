@@ -27,6 +27,9 @@ def verify(directory):
                 expect(page.get_by_text('Spending mix')).to_be_visible()
                 expect(page.get_by_role('button', name='Household', exact=True)).to_have_attribute('aria-pressed', 'true')
                 page.evaluate('document.fonts.ready')
+                summary = page.get_by_role('region', name='Monthly funds summary').bounding_box()
+                edit = page.get_by_role('button', name='Edit dashboard').bounding_box()
+                assert (edit['y'], edit['height']) == (summary['y'], summary['height'])
                 month = page.get_by_role('heading', level=1)
                 previous = page.get_by_role('button', name='Previous month', exact=True)
                 following = page.get_by_role('button', name='Next month', exact=True)
@@ -53,8 +56,24 @@ def verify(directory):
                     const card = document.querySelector('.db-changes');
                     return card.getBoundingClientRect().left < window.innerWidth / 2;
                 }''')
+                # A correct final order can still flash the original layout for a frame.
+                page.evaluate('''() => {
+                    window.dropFrames = new Promise(resolve => {
+                        const positions = [];
+                        const sample = () => {
+                            const left = selector => document.querySelector(selector).getBoundingClientRect().left;
+                            positions.push(left('.ls-mix') > left('.db-changes'));
+                            if (positions.length < 6) requestAnimationFrame(sample);
+                            else resolve(positions);
+                        };
+                        window.addEventListener('pointerup', sample, {once: true});
+                    });
+                }''')
                 page.mouse.up()
+                frames = page.evaluate('window.dropFrames')
+                assert all(frames), f'Cards jumped back during drop: {frames}'
                 expect(page.locator('[data-block]').first.get_by_role('heading', name='Category changes')).to_be_visible()
+                expect(page.locator('.db-block[style*="order:"]')).to_have_count(0)
                 page.get_by_role('button', name='Select trend categories').click()
                 housing = page.get_by_role('button', name='Housing', exact=True)
                 housing.click()

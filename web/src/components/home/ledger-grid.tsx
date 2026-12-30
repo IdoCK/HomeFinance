@@ -1,6 +1,6 @@
 import { MovableBlock } from './movable-block';
 import { moveBlock } from './use-dashboard-changes';
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis, ReferenceLine } from 'recharts';
 import type { HomeMoney, MonthlyHomeData, HomeActuals } from '@/lib/home-api';
@@ -35,13 +35,15 @@ export function Headlines({data, layout, money}:Omit<Props,'choose'>) {
   return <section className="ls-funds" aria-label="Monthly funds summary" style={{'--total':layout.headlines.length} as React.CSSProperties}>
     {layout.headlines.map(id=>{
       const value=values[id];
+      const format=(n:number)=>id==='rate'?n.toFixed(1)+'%':
+        id==='count'||id==='uncategorized'?Math.round(n).toLocaleString():
+        ((id==='net'||id==='change') && n>0?'+':'')+money(n);
       const tone = id==='income'?'good':id==='spend'?'bad':value && (id==='change' || id==='net') ?
         (id==='change')===(value>0)?'bad':'good':'';
       return <div key={id} title={id==='change' ? 'Compared with '+monthName(data.comparison_month)+(c?.through_day?' through day '+c.through_day:'') : undefined}>
-        <span>{labels[id]}</span><strong className="ls-num" data-tone={tone}>
-          {value==null ? 'N/A' : <Count value={value} format={n=>id==='rate'?n.toFixed(1)+'%':
-            id==='count'||id==='uncategorized'?Math.round(n).toLocaleString():
-            ((id==='net'||id==='change') && n>0?'+':'')+money(n)}/>}
+        <span>{labels[id]}</span><strong className="ls-num" data-tone={tone}
+          style={{'--characters':value==null ? 3 : format(value).length} as React.CSSProperties}>
+          {value==null ? 'N/A' : <Count value={value} format={format}/>}
         </strong></div>;
     })}
   </section>;
@@ -78,12 +80,21 @@ function MetricChart({widget:w,data,money}:Pick<Props,'data'|'money'> & {widget:
 }
 
 export function LedgerGrid({data,layout,choose,money,editPie,change}:Props) {
+  const grid = useRef<HTMLDivElement>(null);
+  // Keep the preview across the asynchronous save. Once editing resumes, React
+  // has rendered either the saved order or a rollback. Hand off before paint.
+  useLayoutEffect(() => {
+    if (!change || !grid.current || grid.current.hasAttribute('data-dragging')) return;
+    grid.current.querySelectorAll<HTMLElement>(':scope > [data-block][style]').forEach(tile => {
+      tile.style.removeProperty('order');
+    });
+  }, [layout.widgets, change]);
   const report=useOutletContext<((count:number)=>void)|null>();
   useEffect(()=>{report?.(data.review_count ?? 0);return ()=>report?.(0);},[data.review_count,report]);
   const formatter=new Intl.NumberFormat('en-US',{style:'currency',currency:data.display_currency,maximumFractionDigits:0});
   const whole=(n:HomeMoney)=>n==null?'–':formatter.format(n);
   const reviewOnly = !layout.headlines.length && layout.widgets.every(w=>w.kind==='review');
-  return <div className="db-grid">
+  return <div className="db-grid" ref={grid}>
     {reviewOnly && !data.review_count && <p>No transactions need review.</p>}
     {layout.widgets.map((w,i)=>{
       if(w.kind==='review' && !data.review_count) return null;

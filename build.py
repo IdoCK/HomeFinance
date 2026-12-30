@@ -20,6 +20,10 @@ import subprocess
 import sys
 from pathlib import Path
 from datetime import datetime
+import json
+
+from modules.frontend import prepare
+from modules.version import source_info
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
@@ -31,11 +35,7 @@ def _run(cmd, **kw):
 
 
 def build_frontend(output_dir: Path) -> None:
-    npm = shutil.which("npm")
-    if npm is None:
-        sys.exit("npm not found. Install Node.js (https://nodejs.org) and retry.")
-    if not (WEB / "node_modules").is_dir():
-        _run([npm, "install"], cwd=WEB)
+    prepare(WEB)
     node = shutil.which("node")
     if node is None:
         sys.exit("Node.js not found. Install Node.js and retry.")
@@ -90,6 +90,10 @@ def main(argv=None) -> None:
     reserve_build_directories(output_dir, work_dir)
     frontend_dir = work_dir / "web-dist"
     build_frontend(frontend_dir)
+    info = source_info()
+    if os.environ.get("GITHUB_REPOSITORY") == "IdoCK/HomeFinance" and os.environ.get("GITHUB_REF") == "refs/heads/main":
+        info["release"] = int(os.environ["GITHUB_RUN_NUMBER"])
+    (frontend_dir / "build.json").write_text(json.dumps(info), encoding="utf-8")
     build_exe(output_dir, work_dir, frontend_dir)
 
 

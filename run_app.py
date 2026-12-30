@@ -6,17 +6,13 @@ your browser at it. This is the single entry point for everyone:
     python run_app.py        # run from a checkout
     HomeFinance.exe          # double-click the packaged build (same code path)
 
-In a dev checkout, if the frontend hasn't been built yet (no web/dist), this
-builds it once via npm before starting. The frozen .exe already ships web/dist,
-so it starts immediately. Use run_api.py instead for the hot-reload dev workflow
-(API on :8000 + `npm run dev` on :5173).
+Source launches rebuild when frontend inputs change. A packaged EXE always
+uses its own embedded interface. Use run_api.py with Vite for hot reload.
 """
 
 import argparse
 import os
-import shutil
 import socket
-import subprocess
 import sys
 import threading
 import time
@@ -29,29 +25,10 @@ HOST = "127.0.0.1"
 DEFAULT_PORT = 8000
 
 
-def _dist_exists() -> bool:
-    return (bundle_dir() / "web" / "dist" / "index.html").is_file()
-
-
 def ensure_frontend() -> None:
-    """Build the SPA if it's missing. Dev-checkout only -- the frozen exe always
-    ships web/dist, so this is a no-op there."""
-    if is_frozen() or _dist_exists():
-        return
-    npm = shutil.which("npm")
-    web = bundle_dir() / "web"
-    if npm is None:
-        sys.exit(
-            "The frontend isn't built yet and npm wasn't found.\n"
-            "Install Node.js (https://nodejs.org), then either:\n"
-            "  cd web && npm install && npm run build   (then re-run this)\n"
-            "  -- or run  python build.py  to produce the standalone exe."
-        )
-    if not (web / "node_modules").is_dir():
-        print("Installing frontend dependencies (one-time, ~1-2 min)...")
-        subprocess.run([npm, "install"], cwd=web, check=True)
-    print("Building the frontend (one-time)...")
-    subprocess.run([npm, "run", "build"], cwd=web, check=True)
+    if not is_frozen():
+        from modules.frontend import ensure_built
+        ensure_built(bundle_dir() / "web")
 
 
 def _choose_port(preferred: int) -> int:
@@ -101,6 +78,8 @@ def main(argv=None) -> None:
 
         seed_if_missing()
     ensure_frontend()
+    from modules.version import build_info
+    print(f"HomeFinance {build_info()['label']}", flush=True)
     port = _choose_port(args.port)
     url = f"http://{HOST}:{port}"
 

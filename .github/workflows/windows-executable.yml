@@ -10,8 +10,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: windows-release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
+    permissions:
+      contents: write
+      id-token: write
     runs-on: windows-2022
     timeout-minutes: 25
     steps:
@@ -32,9 +39,33 @@ jobs:
           python -m pip install -r requirements.txt
           npm --prefix web ci
       - name: Test demo ledger
-        run: python -m pytest tests/test_demo.py
+        run: python -m pytest tests/test_demo.py tests/test_launcher.py tests/test_build_release.py tests/test_updates.py
       - name: Build executable
         run: python build.py --output-dir dist/windows --work-dir work/windows
+      - name: Authenticate for signing
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.WINDOWS_SIGNING == 'true'
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Sign Windows release
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.WINDOWS_SIGNING == 'true'
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ vars.SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.SIGNING_PROFILE }}
+          files-folder: ${{ github.workspace }}\dist\windows
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+      - name: Verify signed publisher
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.WINDOWS_SIGNING == 'true'
+        run: |
+          $signature = Get-AuthenticodeSignature dist/windows/HomeFinance.exe
+          if ($signature.Status -ne 'Valid' -or !$signature.TimeStamperCertificate) { throw 'Invalid or untimestamped signature' }
       - name: Verify packaged app
         run: python scripts/smoke_exe.py --exe dist/windows/HomeFinance.exe
       - name: Write SHA-256 checksum
@@ -42,28 +73,10 @@ jobs:
         run: |
           $hash = (Get-FileHash dist/windows/HomeFinance.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  HomeFinance.exe`n" | Set-Content dist/windows/SHA256SUMS.txt -NoNewline -Encoding ascii
-      - uses: actions/upload-artifact@v4
-        with:
-          name: HomeFinance-Windows
-          path: |
-            dist/windows/HomeFinance.exe
-            dist/windows/SHA256SUMS.txt
-          if-no-files-found: error
-
-  publish:
-    needs: build
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    concurrency:
-      group: windows-release
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: HomeFinance-Windows
       - name: Publish release
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        shell: bash
+        working-directory: dist/windows
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -75,7 +88,7 @@ jobs:
             exit 0
           fi
 
-          tag="windows-$GITHUB_SHA"
+          tag="windows-$GITHUB_RUN_NUMBER-$GITHUB_SHA"
           if draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
             if [[ "$draft" == 'false' ]]; then
               echo 'This commit already has a published release.'
@@ -83,10 +96,14 @@ jobs:
             fi
           else
             gh release create "$tag" --target "$GITHUB_SHA" --draft \
-              --title "HomeFinance for Windows (${GITHUB_SHA:0:7})" \
-              --notes 'Download HomeFinance.exe. To update, close HomeFinance and replace the executable in the same folder. Keep the existing data folder beside it.'
+              --title "HomeFinance for Windows #$GITHUB_RUN_NUMBER (${GITHUB_SHA:0:7})" \
+              --notes 'Download HomeFinance.exe. For older copies, close HomeFinance and replace the EXE beside your data folder once. After that, use Settings > Check for updates.'
           fi
 
           sha256sum --check SHA256SUMS.txt
           gh release upload "$tag" HomeFinance.exe SHA256SUMS.txt --clobber
+          if [[ "$(gh api "repos/$GH_REPO/branches/main" --jq .commit.sha)" != "$GITHUB_SHA" ]]; then
+            echo 'Skipping outdated draft.'
+            exit 0
+          fi
           gh release edit "$tag" --draft=false --latest

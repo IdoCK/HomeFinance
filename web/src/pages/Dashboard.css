@@ -6,6 +6,10 @@
   border-radius:5px;font:500 13px/1.25 var(--font-sans);cursor:pointer;
 }
 .db-edit{position:relative;width:48px;height:48px;padding:0;justify-self:end}
+@media(min-width:681px){
+  .ls-funds + .db-edit{height:auto;min-height:80px;width:80px;align-self:stretch;border-radius:4px}
+  .db-edit svg{width:30px;height:30px}
+}
 .db-edit::after{
   content:attr(aria-label);position:absolute;top:calc(100% + 7px);right:0;z-index:6;
   padding:6px 10px;white-space:nowrap;border-radius:5px;background:var(--on-surface);color:var(--panel);
@@ -68,7 +72,8 @@
 .dash-edit :focus-visible{outline:2px solid var(--primary);outline-offset:2px}
 @media(max-width:1040px){.db-grid{grid-template-columns:minmax(0,1fr)}.db-block>.ls-card,.db-block>.mh-panel{padding:16px}}
 @media(max-width:640px){
-  .ls-home .ls-header .ls-funds{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto}
+  .ls-home .ls-header .ls-funds{grid-template-columns:repeat(min(var(--total),2),minmax(0,1fr));row-gap:12px}
+  .ls-funds > div:nth-child(3){border:0}
   .db-grid{gap:12px}.db-block>.ls-card,.db-block>.mh-panel{padding:14px}
   .ls-home .ls-header:not(:has(.ls-funds)){grid-template-columns:minmax(0,1fr)}
   .dash-body{padding:16px}.dash-edit li{font-size:13px}.dash-edit li button{padding:4px}
@@ -90,7 +95,7 @@
 .db-grid[data-dragging] .db-block:not([data-lifted]){pointer-events:none}
 @media(max-width:680px){
   .ls-home .ls-header,.ls-home .ls-header:not(:has(.ls-funds)){grid-template-columns:minmax(0,1fr) auto;gap:10px}
-  .ls-header .mh-month-nav{font-size:clamp(16px,calc((100cqi - 90px)/8.55),36px)}
+  .ls-header .mh-month-nav{font-size:clamp(16px,calc((100cqi - 90px)/8.55),33px)}
   .db-edit{width:42px;height:42px;align-self:center}
 }
 @media(max-width:1040px){.db-grip{top:9px;left:3px}}

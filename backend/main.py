@@ -45,6 +45,8 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
+    from backend.api.updates import router as update_router
+    app.include_router(update_router, prefix="/api")
     app.include_router(health, prefix="/api")
     app.include_router(people.router, prefix="/api")
     app.include_router(transactions.router, prefix="/api")

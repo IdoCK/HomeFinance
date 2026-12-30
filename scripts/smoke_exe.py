@@ -159,6 +159,12 @@ def run(exe, work_dir, browser_check=False, startup_timeout=180):
                 response.raise_for_status()
                 return response.json()
 
+            build = get('/api/version')
+            assert build['packaged'] and build['revision'] == get('/build.json')['revision']
+            import os
+            if os.getenv('GITHUB_SHA'):
+                assert build['revision'] == os.environ['GITHUB_SHA']
+            report['checks'].append('packaged frontend matches the build commit')
             assert get('/api/people') == [{'id': 1, 'name': 'Legacy A'}, {'id': 2, 'name': 'Legacy B'}]
             home = get('/api/home', person_id=1)
             assert home['month'] == '2020-02' and home['summary']['spend'] == 80
