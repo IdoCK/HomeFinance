@@ -12,6 +12,7 @@ uses its own embedded interface. Use run_api.py with Vite for hot reload.
 
 import argparse
 import os
+import secrets
 import socket
 import sys
 import threading
@@ -42,17 +43,19 @@ def _choose_port(preferred: int) -> int:
             return s.getsockname()[1]
 
 
-def _open_when_ready(url: str) -> None:
-    """Poll the health endpoint, then open the browser once the server is up."""
-    health = url + "/api/health"
-    for _ in range(100):  # ~20s budget
+def _open_when_ready(url: str, launch_id: str) -> None:
+    """Only open the SPA from this process, never another listener on the same port."""
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    for _ in range(100):
         try:
-            with urllib.request.urlopen(health, timeout=1) as resp:
-                if resp.status == 200:
-                    break
-        except Exception:
-            time.sleep(0.2)
-    webbrowser.open(url)
+            with opener.open(url, timeout=1) as resp:
+                if resp.status == 200 and resp.headers.get("X-HomeFinance-Launch") == launch_id:
+                    webbrowser.open(url)
+                    return
+        except OSError:
+            pass
+        time.sleep(0.2)
+    print("Could not verify the HomeFinance page. Restart the app to try again.", flush=True)
 
 
 def _port_number(value: str) -> int:
@@ -81,17 +84,19 @@ def main(argv=None) -> None:
     from modules.version import build_info
     print(f"HomeFinance {build_info()['label']}", flush=True)
     port = _choose_port(args.port)
-    url = f"http://{HOST}:{port}"
+    launch_id = secrets.token_hex(12)
+    url = f"http://{HOST}:{port}/?launch={launch_id}"
 
     # Import AFTER the SPA is built: backend.main decides at import time whether
     # to mount the static files (web/dist) or fall back to the API docs.
     import uvicorn
     from backend.main import app
+    app.state.launch_id = launch_id
 
     print(f"\n  HomeFinance is running at {url}", flush=True)
     if not args.no_browser:
         print("  Your browser will open automatically. Press Ctrl+C here to stop.\n", flush=True)
-        threading.Thread(target=_open_when_ready, args=(url,), daemon=True).start()
+        threading.Thread(target=_open_when_ready, args=(url, launch_id), daemon=True).start()
     else:
         print("  Press Ctrl+C here to stop.\n", flush=True)
     uvicorn.run(app, host=HOST, port=port, log_level="warning")

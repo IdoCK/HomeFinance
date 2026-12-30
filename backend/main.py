@@ -22,9 +22,14 @@ class AppStaticFiles(StaticFiles):
     async def get_response(self, path, scope):
         routes = {'trends','plan','security','sources','transactions','analysis','budgets','recurring',
                   'goals','networth','events','studio','settings','insights','import','guide'}
-        if path.strip('/') in routes and scope['method'] in ('GET','HEAD'):
-            return await super().get_response('index.html',scope)
-        return await super().get_response(path,scope)
+        if path.strip('/') in routes | {'', '.', 'index.html'} and scope['method'] in ('GET', 'HEAD'):
+            response = await super().get_response('index.html', scope)
+            response.headers['Cache-Control'] = 'no-store'
+            launch_id = getattr(scope['app'].state, 'launch_id', None)
+            if launch_id:
+                response.headers['X-HomeFinance-Launch'] = launch_id
+            return response
+        return await super().get_response(path, scope)
 
 
 @health.get("/health")

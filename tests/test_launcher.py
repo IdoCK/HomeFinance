@@ -15,7 +15,8 @@ def launcher(monkeypatch):
     choose_port = Mock(return_value=32123)
     thread = Mock()
     run = Mock()
-    app = object()
+    app = SimpleNamespace(state=SimpleNamespace())
+    monkeypatch.setattr(run_app.secrets, 'token_hex', lambda n: 'abc123')
     monkeypatch.setattr(run_app, 'ensure_frontend', frontend)
     monkeypatch.setattr(run_app, '_choose_port', choose_port)
     monkeypatch.setattr(run_app.threading, 'Thread', thread)
@@ -28,7 +29,7 @@ def test_default_launch_preserves_browser_and_loopback_behavior(launcher):
     run_app.main([])
     launcher.frontend.assert_called_once_with()
     launcher.choose_port.assert_called_once_with(run_app.DEFAULT_PORT)
-    launcher.thread.assert_called_once_with(target=run_app._open_when_ready, args=('http://127.0.0.1:32123',), daemon=True)
+    launcher.thread.assert_called_once_with(target=run_app._open_when_ready, args=('http://127.0.0.1:32123/?launch=abc123', 'abc123'), daemon=True)
     launcher.thread.return_value.start.assert_called_once_with()
     launcher.run.assert_called_once_with(launcher.app, host='127.0.0.1', port=32123, log_level='warning')
 
@@ -47,3 +48,21 @@ def test_invalid_port_fails_before_loading_frontend_or_database(launcher, port):
     assert error.value.code == 2
     launcher.frontend.assert_not_called()
     launcher.run.assert_not_called()
+
+
+@pytest.mark.parametrize('actual, opened', [('abc123', True), ('older', False), (None, False)])
+def test_browser_only_opens_verified_page(monkeypatch, actual, opened):
+    from contextlib import nullcontext
+    opener = Mock()
+    response = SimpleNamespace(status=200, headers={'X-HomeFinance-Launch': actual})
+    opener.open.side_effect = lambda *args, **kwargs: nullcontext(response)
+    monkeypatch.setattr(run_app.urllib.request, 'build_opener', lambda *a: opener)
+    monkeypatch.setattr(run_app.time, 'sleep', lambda n: None)
+    browser = Mock()
+    monkeypatch.setattr(run_app.webbrowser, 'open', browser)
+    url = 'http://127.0.0.1:8000/?launch=abc123'
+    run_app._open_when_ready(url, 'abc123')
+    if opened:
+        browser.assert_called_once_with(url)
+    else:
+        browser.assert_not_called()

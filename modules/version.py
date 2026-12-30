@@ -3,7 +3,7 @@ import json
 import subprocess
 from modules.paths import bundle_dir, is_frozen
 
-VERSION = "0.1.12"
+VERSION = "0.1.13"
 
 
 def source_info():

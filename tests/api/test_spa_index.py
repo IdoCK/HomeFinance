@@ -24,7 +24,13 @@ def test_serves_index_when_dist_present(tmp_path, monkeypatch):
 
     # create_app() reads main.DIST_DIR at call time, so it sees the temp dist
     # and mounts StaticFiles at "/".
-    client = TestClient(main.create_app())
+    app = main.create_app()
+    app.state.launch_id = "this-process"
+    client = TestClient(app)
+    for path in ("/", "/?launch=old", "/index.html", "/settings"):
+        response = client.get(path)
+        assert response.headers["cache-control"] == "no-store"
+        assert response.headers["x-homefinance-launch"] == "this-process"
 
     r = client.get("/")
     assert r.status_code == 200

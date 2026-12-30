@@ -181,6 +181,10 @@ def run(exe, work_dir, browser_check=False, startup_timeout=180):
 
             index = client.get('/')
             index.raise_for_status()
+            assert index.headers['Cache-Control'] == 'no-store'
+            launch_id = index.headers['X-HomeFinance-Launch']
+            assert launch_id and f"{base}/?launch={launch_id}" in (work_dir / "first-start-stdout.log").read_text(encoding="utf-8", errors="replace")
+            report['checks'].append('launcher URL matches the running server and the HTML is never cached')
             assets = re.findall(r'(?:src|href)="(/assets/[^\"]+)"', index.text)
             assert assets, 'Packaged frontend entry/assets missing'
             styles = []
