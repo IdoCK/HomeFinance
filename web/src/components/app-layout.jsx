@@ -1,5 +1,5 @@
 import { ViewState } from '@/lib/view-state';
-import { Suspense, useLayoutEffect, useState } from 'react';
+import { Suspense, useLayoutEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useMatch, useNavigationType } from 'react-router-dom';
 import { usePersona } from '@/lib/persona';
 import { CalmSidebar } from '@/components/calm-sidebar';
@@ -31,6 +31,7 @@ export function AppLayout() {
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [views] = useState(() => new Map());
+  const main = useRef(null);
   const navigation = useNavigationType();
   useLayoutEffect(() => {
     const original = window.history.scrollRestoration;
@@ -39,19 +40,20 @@ export function AppLayout() {
   }, []);
   useLayoutEffect(() => {
     const key = 'scroll:' + location.key;
-    const save = () => views.set(key,window.scrollY);
+    const panel = main.current;
+    const save = () => views.set(key, panel.scrollTop);
     const y = navigation === 'POP' ? views.get(key) ?? 0 : 0;
-    const reset = () => window.scrollTo?.({top:y,behavior:'instant'});
-    window.addEventListener('scroll',save,{passive:true});
-    if (window.scrollY || y) reset();
+    const reset = () => { panel.scrollTop = y; };
+    panel.addEventListener('scroll', save, {passive:true});
+    reset();
     const observer = y && window.ResizeObserver ? new ResizeObserver(() => {
       reset();
-      if (Math.abs(window.scrollY-y)<2) observer.disconnect();
+      if (Math.abs(panel.scrollTop-y)<2) observer.disconnect();
     }) : null;
-    observer?.observe(document.body);
+    if (observer) observer.observe(panel.firstElementChild);
     const timer = setTimeout(() => observer?.disconnect(), 1400);
     return () => {
-      window.removeEventListener('scroll',save);
+      panel.removeEventListener('scroll', save);
       observer?.disconnect();
       clearTimeout(timer);
     };
@@ -60,7 +62,7 @@ export function AppLayout() {
   return <ViewState.Provider value={views}><div className="calm-shell">
     <a className="calm-skip" href="#main-content" onClick={isBrowserDemo ? event => { event.preventDefault(); document.getElementById('main-content')?.focus(); } : undefined}>Skip to content</a>
     <CalmSidebar reviews={location.pathname === "/" ? reviews : 0} onMobileOpenChange={setMobileMenuOpen} />
-    <main id="main-content" tabIndex={-1} className="calm-main" inert={mobileMenuOpen || switching}>
+    <main ref={main} id="main-content" tabIndex={-1} className="calm-main" inert={mobileMenuOpen || switching}>
       <div style={{ minWidth: 0, maxWidth: 1280, margin: '0 auto' }}>
 
         {!isBrowserDemo && ['/budgets','/plan','/recurring','/goals','/security'].includes(location.pathname) &&

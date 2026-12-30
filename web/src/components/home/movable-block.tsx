@@ -28,7 +28,7 @@ export function MovableBlock({children, id, label, disabled, review, move, previ
     // Hit-test fixed slots, never moving cards. This avoids toggling back and
     // forth when the two rows have different heights or a full-width review.
     const slots = tiles.map(tile => tile.getBoundingClientRect());
-    const panel = grid.closest<HTMLElement>('.dash-body');
+    const panel = grid.closest<HTMLElement>('.dash-body, .calm-main');
     const scrollY = () => panel ? panel.scrollTop : window.scrollY;
     const scrollStart = scrollY();
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;

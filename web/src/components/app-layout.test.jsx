@@ -31,6 +31,20 @@ vi.mock('@/lib/persona', () => ({
 vi.mock('@/lib/currency', () => ({ useCurrency: () => ({ currency: 'USD', setCurrency: vi.fn() }) }));
 vi.mock('@/lib/theme', () => ({ useTheme: () => ({ theme: 'light', toggle: vi.fn() }) }));
 afterEach(() => { vi.unstubAllGlobals(); demo.enabled = false; current = 'joint'; selectPersona.mockClear(); });
+test('a new page starts at the top and Back restores the content below the bar', async () => {
+  const router = createMemoryRouter([{ element: <AppLayout />, children: [
+    { path: '/', element: <p>Monthly view</p> },
+    { path: '/budgets', element: <p>Budget view</p> },
+  ] }]);
+  render(<RouterProvider router={router} />);
+  const panel = screen.getByRole('main');
+  panel.scrollTop = 240;
+  panel.dispatchEvent(new Event('scroll'));
+  await act(() => router.navigate('/budgets'));
+  expect(panel.scrollTop).toBe(0);
+  await act(() => router.navigate(-1));
+  expect(panel.scrollTop).toBe(240);
+});
 test('every supported tool is directly discoverable and person selection stays visible', async () => {
   const router = createMemoryRouter([{ element: <AppLayout />, children: [{ path: '/', element: <p>Monthly view</p> }] }]);
   render(<RouterProvider router={router} />);

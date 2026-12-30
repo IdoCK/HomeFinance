@@ -169,8 +169,26 @@
 }
 body { background: var(--surface); font: 400 14px/20px var(--font-sans); font-variant-numeric: tabular-nums; }
 .calm-shell { display: block; }
+/* Let the bar take its actual height, including the second row on narrow screens.
+   The portfolio measures the whole document and scales it instead. */
+@media screen {
+  html:not([data-demo-embed]):has(.calm-shell) { overflow: clip; }
+  html:not([data-demo-embed]) .calm-shell {
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+    height: 100dvh;
+    overflow: clip;
+  }
+  html:not([data-demo-embed]) .calm-shell > .calm-main {
+    position: relative;
+    min-height: 0;
+    height: auto;
+    overflow: auto;
+    scrollbar-gutter: stable;
+  }
+}
 .calm-shell .calm-main { padding: 24px 24px 36px; }
-.calm-shell .calm-main:has(.ledger-page) { height: calc(100dvh - var(--bar-height)); padding-block: 16px; }
+.calm-shell .calm-main:has(.ledger-page) { padding-block: 16px; }
 .calm-shell :is(h1,h2,h3) { font-family: var(--font-heading); font-weight: 600; }
 .calm-shell :is(button,input,select,textarea,summary,[role=tab],[role=progressbar],.finance-pill,.calm-icon,.calm-meter,.calm-card,.frosted-card,[data-slot=badge],[data-slot=card],.rounded-full) { border-radius: 4px; }
 .calm-shell :is(.frosted-card,.calm-card,[data-slot=card]) { border: 1px solid var(--rule); background: var(--panel); box-shadow: none; }
@@ -369,4 +387,5 @@ body { background: var(--surface); font: 400 14px/20px var(--font-sans); font-va
 html[data-demo-embed="portfolio"] { overflow: clip; scrollbar-gutter: auto; }
 html[data-demo-embed="portfolio"] :is(body, #root, .calm-shell, .calm-main) { min-height: 0; }
 html[data-demo-embed="portfolio"] .calm-shell .calm-main { padding-block: 12px; }
+html[data-demo-embed="portfolio"] :is(.ls-inner, .calm-main > div, .monthly-home) { max-width: none !important; }
 html[data-demo-embed="portfolio"] .calm-shell .calm-main:has(.ledger-page) { height: 820px; }
