@@ -52,7 +52,8 @@ def check_publisher(current, incoming):
         if ($old.Status -ne 'NotSigned' -and
             ($new.Status -ne 'Valid' -or $old.SignerCertificate.Subject -ne $new.SignerCertificate.Subject)) { exit 1 }
     """], check=True, timeout=45, creationflags=subprocess.CREATE_NO_WINDOW,
-        env={**os.environ, "HF_CURRENT": str(current), "HF_NEW": str(incoming)})
+        env={**os.environ, "PSMODULEPATH": str(shell.parent / "Modules"),
+             "HF_CURRENT": str(current), "HF_NEW": str(incoming)}, capture_output=True)
 
 
 def stage(client, current, url, expected, size):

@@ -75,3 +75,9 @@ def test_verified_update_preserves_ledger_and_old_binary(tmp_path, monkeypatch):
     assert exe.read_bytes() == b"new"
     assert exe.with_suffix(".exe.previous").read_bytes() == b"old"
     assert ledger.read_bytes() == b"ledger"
+
+@pytest.mark.skipif(updates.sys.platform != "win32", reason="Windows publisher verification")
+def test_signature_check_uses_windows_modules(monkeypatch, tmp_path):
+    monkeypatch.setenv("PSModulePath", str(tmp_path))
+    program = Path(updates.sys.executable)
+    updates.check_publisher(program, program)
