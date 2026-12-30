@@ -49,7 +49,7 @@ test("renders the Explore trend with sub-tabs and a filter bar", async () => {
   await waitFor(() => expect(screen.getByText("Spending by category over time")).toBeInTheDocument());
   expect(screen.getByRole("tab", { name: "Explore" })).toBeInTheDocument();
   expect(screen.getByRole("tab", { name: "Compare" })).toBeInTheDocument();
-  expect(screen.getByRole("tab", { name: "People" })).toBeInTheDocument();
+  expect(screen.queryByRole("tab", { name: "People" })).toBeNull();
   expect(screen.getByLabelText("Filters")).toBeInTheDocument();
   // legend total from the trend (loaded async, so wait for it)
   expect(await screen.findByText("$4,000.00")).toBeInTheDocument();

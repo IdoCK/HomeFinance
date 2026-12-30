@@ -1,9 +1,10 @@
 import { PersonaName } from "@/components/period-motion";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { pillStyle as pill } from "@/lib/ui";
 import { getGoals, addGoal, updateGoalSaved, updateGoalNotes, deleteGoal, type Goal } from "@/lib/api";
 import { usePersona } from "@/lib/persona";
-import { useCurrency } from "@/lib/currency";
+import { useCurrency, type Currency } from "@/lib/currency";
+import { FinancialUnavailable } from "@/components/financial-unavailable";
 import { Money, formatMoney } from "@/components/money";
 
 const horizonBadge: React.CSSProperties = {
@@ -96,7 +97,15 @@ function GoalCard({ g, onSave, onSaveNotes, onRemove }: {
 export default function Goals() {
   const { personId, label } = usePersona();
   const { currency } = useCurrency();
-  const [goals, setGoals] = useState<Goal[]>([]);
+  return <ScopedGoals key={`${personId ?? "household"}:${currency}`} personId={personId} label={label} currency={currency} />;
+}
+
+function ScopedGoals({ personId, label, currency }: {
+  personId?: number; label: string; currency: Currency;
+}) {
+  const [result, setResult] = useState<Goal[] | "loading" | "error">("loading");
+  const goals = Array.isArray(result) ? result : [];
+  const [revision, setRevision] = useState(0);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [target, setTarget] = useState("");
@@ -104,21 +113,15 @@ export default function Goals() {
   const [horizon, setHorizon] = useState("short");
   const [notes, setNotes] = useState("");
 
-  const scope = `${personId ?? "household"}:${currency}`;
-  const currentScope = useRef(scope);
-  currentScope.current = scope;
-  const version = useRef(0);
-  const load = useCallback(async () => {
-    if (currentScope.current !== scope) return;
-    const request = ++version.current;
-    try {
-      const data = await getGoals({ personId, display: currency });
-      if (version.current === request && currentScope.current === scope) setGoals(data);
-    } catch {
-      if (version.current === request && currentScope.current === scope) setGoals([]);
-    }
-  }, [personId, currency, scope]);
-  useEffect(() => { load(); }, [load]);
+  const load = () => setRevision(value => value + 1);
+  useEffect(() => {
+    let active = true;
+    getGoals({ personId, display: currency }).then(
+      data => { if (active) setResult(data); },
+      () => { if (active) setResult("error"); },
+    );
+    return () => { active = false; };
+  }, [personId, currency, revision]);
 
   const commitSaved = (g: Goal, value: string) => {
     const amount = Number(value);
@@ -168,7 +171,9 @@ export default function Goals() {
         );
       })()}
 
-      {goals.length === 0 && !adding && (
+      {result === "loading" && <p role="status">Loading goals…</p>}
+      {result === "error" && <FinancialUnavailable retry={() => { setResult("loading"); load(); }} />}
+      {Array.isArray(result) && goals.length === 0 && !adding && (
         <section className="frosted-card" style={{ padding: 32, textAlign: "center", color: "var(--fl-muted)" }}>
           No goals yet. Add a savings target to track your progress.
         </section>

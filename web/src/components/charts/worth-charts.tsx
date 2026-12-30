@@ -1,3 +1,4 @@
+import { ChartBaseline } from '@/components/charts/chart-baseline';
 import { useState, type PointerEvent } from "react";
 import {
   CartesianGrid, Line, LineChart, ReferenceDot, ReferenceLine,
@@ -130,6 +131,7 @@ function WorthPlot({ rows, currency, name, forecast = false }: {
         <div aria-hidden="true">
           <ResponsiveContainer width="100%" height={216}>
             <LineChart data={rows} margin={margin} accessibilityLayer={false}>
+              <ChartBaseline />
               <CartesianGrid vertical={false} stroke="var(--fl-line)" />
               <XAxis {...axis} type="number" dataKey="x" domain={[start, end]}
                 ticks={ticks}

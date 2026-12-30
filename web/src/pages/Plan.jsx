@@ -18,23 +18,27 @@ function PurchaseRow({ expense, onEdit, personId, currency }) {
 }
 
 export default function Plan() {
+  const { personId } = usePersona();
+  return <ProfilePlan key={personId ?? 'household'} personId={personId} />;
+}
+
+function ProfilePlan({ personId }) {
   const query = usePlanning();
   const { currency } = useCurrency();
-  const { personId } = usePersona();
   const [editing, setEditing] = useState(null);
-  const [expenseCurrency, setExpenseCurrency] = useState(currency);
+  const [expenseCurrency, setExpenseCurrency] = useState(null);
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState('');
   const [budgeted, setBudgeted] = useState(false);
   const add = usePlanningMutation(addExpense);
   const update = usePlanningMutation(updateExpense);
-  const reset = () => { setEditing(null); setName(''); setAmount(''); setDate(''); setBudgeted(false); };
+  const reset = () => { setEditing(null); setExpenseCurrency(null); setName(''); setAmount(''); setDate(''); setBudgeted(false); };
   const edit = (expense) => { setEditing(expense.id); setName(expense.name); setAmount(String(expense.original_amount)); setDate(expense.due_date); setExpenseCurrency(expense.currency); setBudgeted(Boolean(expense.budgeted)); };
   const submit = (event) => {
     event.preventDefault();
     if (!name.trim() || !Number.isFinite(Number(amount)) || Number(amount) <= 0 || !date) return;
-    const body = { name: name.trim(), amount: Number(amount), currency: expenseCurrency, due_date: date, budgeted };
+    const body = { name: name.trim(), amount: Number(amount), currency: expenseCurrency ?? currency, due_date: date, budgeted };
     if (editing != null) update.mutate({ id: editing, body, personId }, { onSuccess: reset });
     else add.mutate({ ...body, person_id: personId ?? null }, { onSuccess: reset });
   };
@@ -45,7 +49,7 @@ export default function Plan() {
     <PlanStrip plan={data.month_plan} showLink={false} />
     <div className="calm-two-col"><WeeklyAllowances items={data.weekly} /><Obligations items={data.obligations} /></div>
     <WeeklyChoices key={`${personId ?? 'household'}-${JSON.stringify(data.weekly_categories)}`} items={data.weekly_categories || []} personId={personId} />
-    <Surface title={editing != null ? 'Edit your planned purchase' : 'Make room for something ahead'}><p className="calm-note">Purchases due within 31 days and overdue purchases reserve near-term money until completed or cancelled; later purchases enter the forecast when due. Match an existing transaction to release the reservation without adding spending twice. Completing without a match does not add a ledger transaction.</p><form className="calm-form-grid" onSubmit={submit}><label>What’s planned?<input required maxLength={160} value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Home repairs" /></label><label>Amount<input required type="number" min="0.01" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} /></label><label>Currency<select value={expenseCurrency} onChange={(event) => setExpenseCurrency(event.target.value)}>{['USD', 'ILS', 'EUR', 'GBP'].map((code) => <option key={code}>{code}</option>)}</select></label><label>Expected date<input required type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label><label className="calm-check calm-full-row"><input type="checkbox" checked={budgeted} onChange={(event) => setBudgeted(event.target.checked)} />Already included in a category budget · avoid an extra plan reservation</label><button className="calm-button" disabled={add.isPending || update.isPending}>{add.isPending || update.isPending ? 'Saving…' : editing != null ? 'Save planned expense' : 'Add planned expense'}</button>{editing != null && <button type="button" className="calm-button secondary" onClick={reset}>Stop editing</button>}</form><MutationMessage mutation={add} success="Planned expense added." /><MutationMessage mutation={update} success="Planned expense updated." />
+    <Surface title={editing != null ? 'Edit your planned purchase' : 'Make room for something ahead'}><p className="calm-note">Purchases due within 31 days and overdue purchases reserve near-term money until completed or cancelled; later purchases enter the forecast when due. Match an existing transaction to release the reservation without adding spending twice. Completing without a match does not add a ledger transaction.</p><form className="calm-form-grid" onSubmit={submit}><label>What’s planned?<input required maxLength={160} value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Home repairs" /></label><label>Amount<input required type="number" min="0.01" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} /></label><label>Currency<select value={expenseCurrency ?? currency} onChange={(event) => setExpenseCurrency(event.target.value)}>{['USD', 'ILS', 'EUR', 'GBP'].map((code) => <option key={code}>{code}</option>)}</select></label><label>Expected date<input required type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label><label className="calm-check calm-full-row"><input type="checkbox" checked={budgeted} onChange={(event) => setBudgeted(event.target.checked)} />Already included in a category budget · avoid an extra plan reservation</label><button className="calm-button" disabled={add.isPending || update.isPending}>{add.isPending || update.isPending ? 'Saving…' : editing != null ? 'Save planned expense' : 'Add planned expense'}</button>{editing != null && <button type="button" className="calm-button secondary" onClick={reset}>Stop editing</button>}</form><MutationMessage mutation={add} success="Planned expense added." /><MutationMessage mutation={update} success="Planned expense updated." />
     {data.planned_expenses.map((expense) => <PurchaseRow key={expense.id} expense={expense} onEdit={edit} personId={personId} currency={data.currency} />)}
     {!!data.expense_history?.length && <details className="calm-disclosure"><summary>Completed and cancelled purchases ({data.expense_history.length})</summary>{data.expense_history.map((expense) => <div className="calm-row" key={expense.id}><div><strong>{expense.name}</strong><p className="calm-note">{expense.status} · {expense.due_date}{expense.linked_transaction_id ? ` · Matched transaction #${expense.linked_transaction_id}` : ' · No linked transaction'}</p></div><MoneyValue value={expense.amount} currency={expense.display_currency || data.currency} /></div>)}</details>}</Surface>
     <Surface title="The full monthly picture"><div className="calm-plan-stats"><div><p>Recorded income</p><MoneyValue value={data.month_plan.income} /></div><div><p>Recurring spending</p><MoneyValue value={data.month_plan.recurring_spend} /></div><div><p>Other spending, including one-time purchases and refunds</p><MoneyValue value={data.month_plan.recurring_spend == null ? null : data.month_plan.actual_spend - data.month_plan.recurring_spend} /></div></div><div className="calm-actions"><Link className="calm-link" to="/analysis">Explore Analysis →</Link><Link className="calm-link" to="/recurring">Review recurring spending →</Link><Link className="calm-link" to="/goals">Savings goals →</Link><Link className="calm-link" to="/networth">Account balances →</Link></div></Surface><Assumptions items={data.assumptions} />

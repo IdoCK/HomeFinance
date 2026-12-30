@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -10,10 +10,16 @@ import { ReviewPreferences } from '@/components/review-preferences';
 const mocks = vi.hoisted(() => ({ get: vi.fn(), save: vi.fn(), expense: vi.fn(), accessible: vi.fn(), settings: vi.fn(), update: vi.fn(), transition: vi.fn(), weekly: vi.fn() }));
 vi.mock('@/lib/planning-api', () => ({ getPlanning: mocks.get, savePlanningSettings: mocks.save, addExpense: mocks.expense, setAccessible: mocks.accessible, updateExpense: mocks.update, transitionExpense: mocks.transition, saveWeeklyCategories: mocks.weekly }));
 vi.mock('@/lib/api', () => ({ apiGet: mocks.settings }));
-vi.mock('@/lib/persona', () => ({ usePersona: () => ({ personId: 1 }) }));
+let personId;
+vi.mock('@/lib/persona', () => ({ usePersona: () => ({ personId }) }));
 vi.mock('@/lib/currency', () => ({ useCurrency: () => ({ currency: 'ILS' }) }));
-function show(element) { return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter>{element}</MemoryRouter></QueryClientProvider>); }
+function show(element) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const view = render(element, { wrapper: ({ children }) => <QueryClientProvider client={client}><MemoryRouter>{children}</MemoryRouter></QueryClientProvider> });
+  return { ...view, client };
+}
 beforeEach(() => {
+  personId = 1;
   vi.clearAllMocks();
   mocks.get.mockResolvedValue({ month_plan: { income: 3000, actual_spend: 100, planned_spend: 400, remaining_plan: 300 }, weekly: [], weekly_categories: [{ category: 'Groceries', selected: false }, { category: 'Rent', selected: false }], obligations: [], planned_expenses: [{ id: 1, name: 'Travel', amount: 370, original_amount: 100, currency: 'USD', display_currency: 'ILS', due_date: '2026-12-10', status: 'planned', match_candidates: [{ id: 8, date: '2026-12-09', description: 'TRAVEL', amount: -100, currency: 'USD' }] }], expense_history: [], assumptions: [], cash: { accessible: 5000, protected: 0, available: 5000, accounts_updated_at: '2026-11-01' }, emergency: { target: 8000, gap: 3000, progress_percent: 62.5, balance_as_of: '2026-11-01' }, accounts: [], forecast: [], scenarios: [] });
   mocks.settings.mockResolvedValue({ protected_cash: 0, emergency_target: 0, monthly_income: 0, scenario_income_1: 0, scenario_income_2: 0, review_frequency: 'weekly', notifications: false, calm_home: false, refresh_on_open: false });
@@ -58,6 +64,7 @@ test('plan can edit a native purchase and deliberately match an existing transac
   await userEvent.type(screen.getByLabelText('Amount'), '125');
   await userEvent.click(screen.getByRole('button', { name: 'Save planned expense' }));
   await waitFor(() => expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({ id: 1, personId: 1, body: expect.objectContaining({ amount: 125, currency: 'USD' }) }), expect.anything()));
+  await waitFor(() => expect(screen.getByLabelText('Currency')).toHaveValue('ILS'));
   await userEvent.selectOptions(screen.getByLabelText('Match transaction for Travel'), '8');
   await userEvent.click(screen.getByRole('button', { name: 'Match and complete Travel' }));
   await waitFor(() => expect(mocks.transition).toHaveBeenCalledWith({ id: 1, status: 'completed', transactionId: 8, personId: 1 }, expect.anything()));
@@ -90,4 +97,30 @@ test('a missing plan has no usage meter', () => {
   show(<PlanStrip plan={{ income: 3000, actual_spend: 540, planned_spend: 0, remaining_plan: 0 }} />);
   expect(screen.queryByRole('meter')).toBeNull();
   expect(screen.getByText(/start a plan/i)).toBeInTheDocument();
+});
+
+test('leaving edit mode restores the display currency and switching profiles clears the purchase', async () => {
+  const view = show(<Plan />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit Travel' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Stop editing' }));
+  expect(screen.getByLabelText('Currency')).toHaveValue('ILS');
+  await userEvent.click(screen.getByRole('button', { name: 'Edit Travel' }));
+  personId = undefined;
+  view.rerender(<Plan />);
+  expect(await screen.findByLabelText('Amount')).toHaveValue(null);
+  expect(screen.getByLabelText('Currency')).toHaveValue('ILS');
+  expect(screen.getByRole('button', { name: 'Add planned expense' })).toBeVisible();
+});
+
+test('a background refresh preserves edited assumptions and updates untouched ones', async () => {
+  const { client } = show(<Security />);
+  const income = await screen.findByLabelText(/Monthly income assumption/);
+  await userEvent.type(income, '4200');
+  await act(async () => {
+    client.setQueryData(['planning', 'settings'], old => ({ ...old, monthly_income: 300, emergency_target: 800 }));
+  });
+  await waitFor(() => expect(screen.getByLabelText(/Emergency target .* USD/)).toHaveValue(800));
+  expect(screen.getByLabelText(/Monthly income assumption/)).toHaveValue(4200);
+  await userEvent.click(screen.getByRole('button', { name: 'Save assumptions' }));
+  expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ monthly_income: 4200, emergency_target: 800 }), expect.anything());
 });

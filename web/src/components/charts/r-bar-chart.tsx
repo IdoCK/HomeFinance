@@ -1,4 +1,4 @@
-import { useChartMotion } from './chart-motion';
+import { chartMotion } from './chart-motion';
 import {
   Bar,
   BarChart,
@@ -37,7 +37,6 @@ export function BarChartR({
   ariaLabel?: string;
   valueFormat?: (n: number) => string;
 }) {
-  const chartMotion = useChartMotion();
   if (series.length === 0 || labels.length === 0) {
     return <div style={{ fontSize: 12, color: "var(--fl-muted)" }}>No data in range.</div>;
   }

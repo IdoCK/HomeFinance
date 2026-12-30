@@ -5,9 +5,10 @@ import { afterEach, expect, test, vi } from "vitest";
 const getInsightsPreview = vi.fn();
 const generateInsights = vi.fn();
 
+let personId = 1;
 vi.mock("@/lib/persona", () => ({
   usePersona: () => ({
-    persona: "you", personId: 1, label: "Ada",
+    persona: "you", personId, label: "Ada",
     people: [{ id: 1, name: "Ada" }, { id: 2, name: "Mara" }], setPersona: () => {},
   }),
 }));
@@ -19,6 +20,7 @@ vi.mock("@/lib/api", () => ({
 import Insights from "./Insights";
 
 afterEach(() => {
+  personId = 1;
   getInsightsPreview.mockReset();
   generateInsights.mockReset();
 });
@@ -40,6 +42,7 @@ test("Generate calls generateInsights and renders the returned text", async () =
   await userEvent.click(screen.getByRole("button", { name: /generate insights/i }));
   expect(generateInsights).toHaveBeenCalledWith(1);
   await waitFor(() => expect(screen.getByText("You saved 24% this month.")).toBeInTheDocument());
+  expect(screen.queryByText(/anonymized aggregates/i)).toBeNull();
 });
 
 test("without the CLI the button is disabled and explains why", async () => {
@@ -68,4 +71,17 @@ test("renders Markdown insights as formatted elements, not raw tokens", async ()
   expect(screen.getByText("Spending").tagName).toBe("STRONG");
   // The raw Markdown syntax must NOT show up as literal text.
   expect(screen.queryByText(/## Snapshot/)).not.toBeInTheDocument();
+});
+
+test("explains identifying labels before consent and requires fresh consent for a different person", async () => {
+  getInsightsPreview.mockResolvedValue({ payload: "{}", available: true });
+  const view = render(<Insights />);
+  const consent = await screen.findByRole("checkbox");
+  expect(consent).toHaveAccessibleDescription(/category and goal names/i);
+  await userEvent.click(consent);
+  personId = 2;
+  view.rerender(<Insights />);
+  expect(await screen.findByRole("checkbox")).not.toBeChecked();
+  expect(screen.getByRole("button", { name: /generate insights/i })).toBeDisabled();
+  expect(generateInsights).not.toHaveBeenCalled();
 });

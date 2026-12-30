@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from modules import agent_parser, database as db, formats, fx, parsing, statement_balances
+from modules import agent_parser, checklist, database as db, formats, fx, parsing, statement_balances
 
 MAX_FILE_BYTES = 10 * 1024 * 1024
 MAX_BATCH_BYTES = 50 * 1024 * 1024
@@ -274,6 +274,7 @@ def parse_batch(files, person_id, currency="auto", source="auto", account_key=No
               json.dumps(p), datetime.now(timezone.utc).isoformat()) for p in previews])
         for preview in previews:
             statement_balances.add_preview_options(conn, preview)
+            checklist.add_preview_options(conn, preview)
     unified = [{**row, "preview_id": p["preview_id"], "person_id": person_id, "account_key": account_key}
                for p in previews for row in p["rows"]]
     return {"files": previews, "rows": unified,
@@ -403,6 +404,7 @@ def commit_files(files):
                     reviewed.append({**row, "provenance": original["provenance"],
                                      "source_id": original.get("source_id"), "external_id": original.get("external_id")})
                 item = {**preview, "rows": reviewed, "statement_rows": preview["rows"],
+                        "checklist_id": item.get("checklist_id"),
                         "account_id": item.get("account_id"), "skip_balance": item.get("skip_balance")}
             # A fully deselected statement must remain eligible for a later import.
             # Only known duplicates count toward skipped_files.
@@ -451,6 +453,7 @@ def commit_files(files):
                 conn.execute("""UPDATE imported_files SET count=(SELECT COUNT(*) FROM transactions WHERE person_id=? AND file_hash=?)
                     WHERE person_id=? AND file_hash=?""", (owner, item["file_hash"], owner, item["file_hash"]))
             balance_result = statement_balances.record(conn, statements)
+            checklist.record_statements(conn, statements)
         except Exception:
             conn.rollback()
             raise

@@ -17,7 +17,6 @@ import {
 import { getTransactions, updateTransaction, getTransferPairs, type Transaction, type TransferPair, type TransactionClassification } from "@/lib/api";
 import { classify } from '@/lib/planning-api';
 import { usePersona } from "@/lib/persona";
-import { personaInkForPerson } from '@/lib/persona-identity';
 import { useCurrency } from "@/lib/currency";
 import { Count } from "@/components/period-motion";
 import { Money, formatMoney } from "@/components/money";
@@ -56,10 +55,6 @@ function ledgerFields(t: Transaction, currency: Transaction["original_currency"]
 }
 
 type IncludeFilter = "all" | "in" | "out";
-type Person = { id: number; name: string };
-
-const personaColor = (personId: number, people: Person[]) =>
-  personaInkForPerson(personId, people);
 
 // Default left-to-right order; "person" only exists in Joint view. Reorder + resize
 // are user-adjustable (drag headers / drag borders) and persisted per device.
@@ -104,7 +99,7 @@ function reconcileOrder(defaults: string[], saved: string[]): string[] {
 }
 
 export default function Transactions({ onChanged }: { onChanged?: () => void } = {}) {
-  const { personId, persona, people } = usePersona();
+  const { personId, persona } = usePersona();
   const { currency } = useCurrency();
   const [params, setParams] = useSearchParams();
   const review = params.get("review") === "1";
@@ -176,24 +171,22 @@ export default function Transactions({ onChanged }: { onChanged?: () => void } =
     const epoch = scopeEpoch.current;
     setMutationError('');
     const ids = [p.out_id, p.in_id].filter((x): x is number => x != null);
-    try {
-      // Invalidate after every persisted leg, including a partially failed pair.
-      await Promise.all(ids.map(async (id) => {
-        await updateTransaction(id, { included: false });
-        onChanged?.();
-      }));
-    } catch {
-      if (scopeEpoch.current === epoch) setMutationError('Could not exclude both transfer sides. Check their raw inclusion flags and try again.');
-      return;
-    }
+    const results = await Promise.allSettled(ids.map(async id => {
+      await updateTransaction(id, { included: false });
+      onChanged?.();
+    }));
     if (scopeEpoch.current !== epoch) return;
+    const failed = ids.filter((_, i) => results[i].status === 'rejected');
+    const issue = failed.length === ids.length ? 'Neither side was excluded.' : failed.length
+      ? 'Could not exclude the ' + (failed[0] === p.out_id ? 'outgoing' : 'incoming') + ' transfer. The other side was excluded.' : '';
+    setMutationError(issue);
     try {
       const [txns, next] = await Promise.all([getTransactions({ personId, display: currency }), getTransferPairs(personId)]);
       if (scopeEpoch.current !== epoch) return;
       setData(txns);
       setPairs(next);
     } catch {
-      if (scopeEpoch.current === epoch) setMutationError('Transfer exclusions saved. Could not refresh the ledger; reload this page to check the latest records.');
+      if (scopeEpoch.current === epoch) setMutationError((issue || 'Transfer exclusions saved.') + ' Could not refresh the ledger. Reload to check the latest records.');
     }
   };
 
@@ -320,7 +313,6 @@ export default function Transactions({ onChanged }: { onChanged?: () => void } =
         minSize: 90,
         cell: (c) => (
           <span title={c.getValue<string>()} style={{ display: "flex", alignItems: "center", gap: 6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            <span style={{ flex: "none", width: 8, height: 8, borderRadius: 999, background: personaColor(c.row.original.person_id, people) }} />
             {c.getValue<string>()}
           </span>
         ),
@@ -339,11 +331,13 @@ export default function Transactions({ onChanged }: { onChanged?: () => void } =
           return (
             <input
               list="hf-categories"
+              key={row.category}
               defaultValue={row.category}
               aria-label={`Category for ${row.description}`}
               onBlur={(e) => {
                 const v = e.target.value.trim();
-                if (v && v !== row.category) patch(row.id, { category: v });
+                e.currentTarget.value = row.category;
+                if (v && v !== row.category) void patch(row.id, { category: v });
               }}
               style={{ ...pill, padding: "4px 10px", width: "100%", minWidth: 0 }}
             />
@@ -383,7 +377,7 @@ export default function Transactions({ onChanged }: { onChanged?: () => void } =
       },
       {
         accessorKey: "included",
-        header: "Raw",
+        header: "Included",
         enableSorting: false,
         size: 84,
         minSize: 76,
@@ -407,7 +401,7 @@ export default function Transactions({ onChanged }: { onChanged?: () => void } =
       },
     );
     return cols;
-  }, [descriptionWidth, isJoint, people, currency, patch, setClassification]);
+  }, [descriptionWidth, isJoint, currency, patch, setClassification]);
 
   const table = useReactTable({
     data: rows,

@@ -41,7 +41,7 @@ def build_frontend(output_dir: Path) -> None:
         sys.exit("Node.js not found. Install Node.js and retry.")
     _run([node, str(WEB / "node_modules/typescript/bin/tsc"), "-b"], cwd=WEB)
     _run([node, "--input-type=module", "-e",
-          "import { build } from 'vite'; await build({build:{outDir:process.argv[1],emptyOutDir:false}});",
+          "import { build } from 'vite'; await build({mode:process.env.HOMEFINANCE_DEMO_BUILD==='1'?'local-demo':'production',build:{outDir:process.argv[1],emptyOutDir:false}});",
           str(output_dir)], cwd=WEB)
     if not (output_dir / "index.html").is_file():
         sys.exit("Frontend build did not produce index.html -- aborting.")

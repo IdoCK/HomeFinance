@@ -1,4 +1,5 @@
-import { useChartMotion } from './chart-motion';
+import { ChartBaseline } from '@/components/charts/chart-baseline';
+import { chartMotion } from './chart-motion';
 import {
   Area,
   CartesianGrid,
@@ -53,7 +54,6 @@ export function AreaChart({
   xLabels?: string[];
   milestones?: number[];
 }) {
-  const chartMotion = useChartMotion();
   const uid = useId().replace(/:/g, "");
   const fillId = `fill-${uid}`;
   const hatchId = `hatch-${uid}`;
@@ -83,6 +83,7 @@ export function AreaChart({
     <div role={interactive ? undefined : "img"} aria-label={ariaLabel} style={{ width: "100%" }}>
     <ResponsiveContainer width="100%" height={height}>
       <ComposedChart data={rows} margin={{ top: 8, right: area ? 8 : 0, bottom: 0, left: 0 }} accessibilityLayer>
+        <ChartBaseline />
         <defs>
           <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor={accent} stopOpacity={0.28} />

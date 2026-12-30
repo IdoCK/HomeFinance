@@ -1,26 +1,25 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
-export const EXIT_MS = 80;
-export const ENTER_MS = 180;
+export const EXIT_MS = 160;
+export const ENTER_MS = 310;
 
 export function allowsMotion() {
   return typeof window.matchMedia === "function" &&
     !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-export function createClock() {
+export function createClock(property = "--period-fill") {
   return {
     fraction: 1,
-    switched: false,
     element: null as HTMLDivElement | null,
     counters: new Set<(fraction: number) => void>(),
     attach(node: HTMLDivElement | null) {
       this.element = node;
-      node?.style.setProperty("--period-fill", String(this.fraction));
+      node?.style.setProperty(property, String(this.fraction));
     },
     paint(fraction: number) {
       this.fraction = fraction;
-      this.element?.style.setProperty("--period-fill", String(fraction));
+      this.element?.style.setProperty(property, String(fraction));
       for (const draw of this.counters) draw(fraction);
     },
   };
@@ -31,8 +30,8 @@ const MotionContext = createContext<Clock | null>(null);
 
 // Retain the outgoing response until empty. Scope changes bypass retention so
 // amounts never appear under another person's name or currency.
-export function usePeriodData<T>(incoming: T, period: string, scope: string) {
-  const [clock] = useState(createClock);
+export function usePeriodData<T>(incoming: T, period: string, scope: string, property = "--period-fill") {
+  const [clock] = useState(() => createClock(property));
   const [shown, setShown] = useState({ period, scope, data: incoming });
   const latest = useRef(incoming);
   const available = incoming != null;
@@ -45,7 +44,6 @@ export function usePeriodData<T>(incoming: T, period: string, scope: string) {
       return;
     }
     const exiting = period !== shown.period;
-    if (exiting) clock.switched = true;
     const target = exiting ? 0 : 1;
     const from = clock.fraction;
     const duration = (exiting ? EXIT_MS : ENTER_MS) * Math.abs(target - from);
@@ -96,10 +94,6 @@ export function Count({ value, format = integer }: { value: number; format?: (n:
     return () => { clock?.counters.delete(draw); persona?.counters.delete(draw); };
   }, [value, format, clock, persona]);
   return <span ref={ref}>{format(value)}</span>;
-}
-
-export function usePeriodChartActive() {
-  return !useContext(MotionContext)?.switched;
 }
 
 // Bind each completed response to the controls that produced it. Keep the

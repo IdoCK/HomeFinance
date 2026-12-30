@@ -54,7 +54,7 @@ excludes = [
 
 
 a = Analysis(
-    ["run_app.py"],
+    ["run_demo.py" if os.environ.get("HOMEFINANCE_DEMO_BUILD") == "1" else "run_app.py"],
     pathex=[],
     binaries=[],
     datas=datas,

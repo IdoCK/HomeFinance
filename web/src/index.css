@@ -790,26 +790,6 @@ body { font-size: 14px; line-height: 1.6; }
 @keyframes finance-arrive { from { opacity: 0; transform: translateY(4px); } }
 
 .period-frame { display: contents; }
-.period-frame .recharts-bar-rectangle .recharts-rectangle {
-  transform-box: fill-box;
-  transform-origin: center bottom;
-  transform: scaleY(calc(var(--period-fill, 1) * var(--persona-fill, 1)));
-}
-.period-frame .recharts-bar-rectangle .recharts-rectangle.reverse { transform-origin: center top; }
-.period-frame .period-horizontal .recharts-bar-rectangle .recharts-rectangle,
-.period-frame .period-bar, .period-frame .mh-change-track i {
-  transform-box: fill-box;
-  transform-origin: left center;
-  transform: scaleX(calc(var(--period-fill, 1) * var(--persona-fill, 1)));
-}
-.period-frame .period-horizontal .recharts-rectangle.reverse,
-.period-frame .period-bar.reverse, .period-frame .mh-change-track i[data-direction="down"] { transform-origin: right center; }
-.period-frame .period-pie .recharts-responsive-container {
-  mask-image: conic-gradient(black 0turn calc(calc(var(--period-fill, 1) * var(--persona-fill, 1)) * 1turn), transparent 0turn);
-}
-.period-frame :is(.recharts-line, .recharts-area, .period-reveal) {
-  clip-path: inset(0 calc((1 - calc(var(--period-fill, 1) * var(--persona-fill, 1))) * 100%) 0 0);
-}
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: 0s; }
 }

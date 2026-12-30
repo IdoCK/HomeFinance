@@ -1,3 +1,4 @@
+.dark .ls-ring { --slice-lightness: 74%; }
 html:has(dialog.mix-dialog[open]) {
   overflow: hidden;
 }

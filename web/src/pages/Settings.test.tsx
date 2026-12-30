@@ -44,7 +44,7 @@ import Settings from "./Settings";
 import { getAssumedReturn } from "@/lib/prefs";
 
 afterEach(() => {
-  renamePerson.mockClear(); upsertCategory.mockClear(); deleteCategory.mockClear();
+  setDisplayRate.mockClear(); renamePerson.mockClear(); upsertCategory.mockClear(); deleteCategory.mockClear();
   upsertVendor.mockClear(); deleteVendor.mockClear();
 });
 
@@ -141,4 +141,99 @@ test("per-person picker is not rendered in the categories/vendor panels", async 
   render(<Settings />);
   await waitFor(() => expect(screen.getByText("Groceries")).toBeInTheDocument());
   expect(screen.queryByText(/Editing rules for/i)).toBeNull();
+});
+
+test("failed manual rate changes remain editable and retryable", async () => {
+  setDisplayRate.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ ok: true, rate: 3.95 });
+  render(<Settings />);
+  const input = await screen.findByDisplayValue("3.7");
+  await userEvent.clear(input);
+  await userEvent.type(input, "3.95");
+  await userEvent.tab();
+  expect(await screen.findByRole("alert")).toHaveTextContent(/rate/i);
+  expect(input).toHaveValue(3.95);
+  await userEvent.click(screen.getByText("Retry"));
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  expect(setDisplayRate).toHaveBeenCalledTimes(2);
+  expect(screen.getByLabelText(/shekel exchange rate/)).toHaveValue(3.95);
+});
+
+test.each(["category", "vendor"])("a rejected new %s keeps both fields until a successful save", async kind => {
+  const save = kind === "category" ? upsertCategory : upsertVendor;
+  save.mockResolvedValueOnce({ ok: false });
+  render(<Settings />);
+  await screen.findByText("Groceries");
+  const name = screen.getByPlaceholderText("New " + kind + " name");
+  const keywords = screen.getByPlaceholderText(kind === "category" ? "Category keywords" : "Vendor keywords");
+  await userEvent.type(name, "Travel");
+  await userEvent.type(keywords, "train");
+  const add = screen.getByText("Add " + kind);
+  await userEvent.click(add);
+  expect(await screen.findByRole("alert")).toHaveTextContent(/Travel/);
+  expect(name).toHaveValue("Travel");
+  expect(keywords).toHaveValue("train");
+  await userEvent.click(add);
+  await waitFor(() => expect(name).toHaveValue(""));
+  expect(keywords).toHaveValue("");
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("failed name and vendor edits keep their drafts and can be retried", async () => {
+  renamePerson.mockRejectedValueOnce(new Error("offline"));
+  upsertVendor.mockRejectedValueOnce(new Error("offline"));
+  render(<Settings />);
+  for (const [label, value] of [["Name for person 1", "Adelaide"], ["Keywords for vendor Amazon", "prime"]]) {
+    const field = await screen.findByLabelText(label);
+    await userEvent.clear(field);
+    await userEvent.type(field, value);
+    await userEvent.tab();
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(field).toHaveValue(value);
+    await userEvent.click(screen.getByText("Retry"));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  }
+  expect(renamePerson).toHaveBeenCalledTimes(2);
+  expect(upsertVendor).toHaveBeenCalledTimes(2);
+});
+
+test("saving a parent after a failed keyword update uses the visible draft", async () => {
+  upsertCategory.mockRejectedValueOnce(new Error("offline"));
+  render(<Settings />);
+  const keywords = await screen.findByLabelText("Keywords for category Groceries");
+  await userEvent.clear(keywords);
+  await userEvent.type(keywords, "market");
+  await userEvent.tab();
+  expect(await screen.findByRole("alert")).toBeVisible();
+  await userEvent.type(screen.getByLabelText("Parent group for category Groceries"), "Food");
+  await userEvent.tab();
+  expect(upsertCategory).toHaveBeenLastCalledWith({ personId: 1, name: "Groceries", keywords: "market", parent: "Food" });
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+});
+
+test("a failed manual rate can be discarded before refreshing online", async () => {
+  setDisplayRate.mockResolvedValueOnce({ ok: false });
+  render(<Settings />);
+  const input = await screen.findByDisplayValue("3.7");
+  await userEvent.clear(input);
+  await userEvent.type(input, "4");
+  await userEvent.tab();
+  expect(await screen.findByRole("alert")).toBeVisible();
+  const refresh = screen.getByRole("button", { name: /refresh from internet/i });
+  expect(refresh).toBeDisabled();
+  await userEvent.click(screen.getByText("Discard change"));
+  expect(input).toHaveValue(3.7);
+  expect(refresh).toBeEnabled();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("failed removal leaves the rule visible and confirmation open for retry", async () => {
+  deleteCategory.mockRejectedValueOnce(new Error("offline"));
+  render(<Settings />);
+  await userEvent.click(await screen.findByLabelText("Remove category Groceries"));
+  await userEvent.click(screen.getByText("Confirm removal"));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/remove Groceries/);
+  expect(screen.getByText("Groceries")).toBeVisible();
+  await userEvent.click(screen.getByText("Confirm removal"));
+  await waitFor(() => expect(screen.queryByText("Groceries")).toBeNull());
+  expect(deleteCategory).toHaveBeenCalledTimes(2);
 });

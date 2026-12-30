@@ -1,0 +1,215 @@
+/* File intake */
+.import-batch {
+  --import-accent: var(--persona-solid, var(--fl-accent, #465b91));
+  --import-tint: color-mix(in srgb, var(--import-accent) 7%, var(--fl-card));
+}
+
+.import-batch .import-drop {
+  --tile-width: 12.5rem;
+  --tile-height: 9rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: center;
+  gap: clamp(.5rem, 1.4vw, 1.2rem);
+  color: var(--fl-ink);
+  background: color-mix(in srgb, var(--fl-frame) 45%, var(--fl-card));
+  border: 1.5px dashed color-mix(in srgb, var(--fl-muted) 65%, var(--fl-line));
+  border-radius: 14px;
+  transition: background-color .18s, border-color .18s;
+  container-type: inline-size;
+}
+.import-drop[data-populated=true] { padding: clamp(.65rem, 2vw, 2rem); }
+.import-drop .import-upload, .import-drop .import-file {
+  position: relative;
+  width: min(100%,var(--tile-width));
+  border-radius: 11px;
+  box-sizing: border-box;
+  color: var(--fl-ink);
+  min-width: 0;
+  transition: background .18s, box-shadow .18s;
+}
+.import-drop .import-upload, .import-drop .import-file-toggle {
+  min-height: var(--tile-height);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: .9rem;
+  padding: .85rem;
+  cursor: pointer;
+  font-size: .815rem;
+  font-weight: 550;
+  line-height: 1.3;
+  text-align: center;
+}
+.import-drop[data-populated=false] .import-upload {
+  width: 100%;
+  min-height: 13.5rem;
+  border-radius: inherit;
+}
+.import-upload small,.import-queue small {
+  display: block;
+  font-size: .77rem;
+  font-weight: 400;
+  color: var(--fl-muted);
+}
+.import-upload small { margin-top: -.55rem; }
+.import-upload > svg { color:var(--import-accent); transition:transform .22s ease; }
+.import-drop[data-populated=true] .import-upload {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--import-accent) 22%, transparent);
+  background: var(--import-tint);
+  color:var(--import-accent);
+}
+.import-drop .import-upload[aria-disabled=true] { cursor: wait; opacity:.65; }
+.import-batch .import-drop[data-active=true], .import-batch .import-drop:has(.import-upload:hover) {
+  background:var(--import-tint);
+  border-color:var(--import-accent);
+}
+.import-drop[data-active=true] .import-upload > svg,.import-upload:hover > svg { transform:translateY(-4px); }
+.import-batch .import-drop input[type=file] {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  box-sizing:border-box;
+  margin:0;
+  padding:0;
+  border:0;
+  border-radius:inherit;
+  background:transparent;
+  color:transparent;
+  font-size:0;
+  cursor:inherit;
+}
+.import-drop input[type=file]::file-selector-button { display:none; }
+.import-queue .calm-actions { margin-top:1rem; align-items:center; }
+.import-file {
+  background:var(--fl-card);
+  box-shadow:0 1px 4px #00172d0a,inset 0 0 0 1px var(--fl-line);
+  animation:import-enter .27s cubic-bezier(.2,.75,.25,1);
+}
+.import-file:is(:hover,[data-expanded=true]) { box-shadow:0 3px 9px #00172d0d,inset 0 0 0 1px var(--import-accent); }
+.import-file-toggle { width:100%; border-radius:inherit; }
+.import-file-icon { position:relative; color:var(--import-accent); }
+.import-file-icon svg:last-child {
+  position:absolute;
+  right:-3px;
+  bottom:0;
+  color:white;
+  background:#078354;
+  border:2px solid var(--fl-card);
+  border-radius:50%;
+  padding:2px;
+  box-sizing:content-box;
+  animation:import-check .25s .1s both;
+}
+.import-file-icon svg.import-spin { background:var(--import-accent); animation:import-spin .9s linear infinite; }
+.import-filename { display:flex; align-items:center; max-width:100%; gap:4px; }
+.import-filename span { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.import-filename svg { flex:none; transition:transform .23s; }
+.import-file-toggle[aria-expanded=true] .import-filename svg { transform:rotate(180deg); }
+.import-file .import-remove {
+  position:absolute; top:5px; right:5px; cursor:pointer;
+  width:28px; height:28px; display:grid; place-items:center; border-radius:50%; color:var(--fl-muted);
+}
+.import-remove:hover { color:var(--error); background:var(--import-tint); }
+.import-drawer { display:grid; grid-template-rows:1fr; animation:import-drawer-open .25s cubic-bezier(.2,.78,.2,1); }
+.import-drawer[data-open=false] { animation:import-drawer-close .2s ease-in both; }
+.import-drop .import-drawer fieldset { min-height:0; overflow:hidden; padding:0; }
+.import-drop .import-settings { padding:0 .8rem .9rem; grid-template-columns:minmax(0,1fr); }
+.import-drop .import-settings label { font-size:.77rem; text-align:left; }
+.import-drop .import-settings :is(input,select) { font-size:.8rem; padding-inline:.45rem; border-radius:7px; }
+@keyframes import-drawer-open { from { grid-template-rows:0fr; opacity:0; transform:translateY(-8px); } }
+@keyframes import-drawer-close { to { grid-template-rows:0fr; opacity:0; transform:translateY(-8px); } }
+@container (width < 430px) {
+  .import-drop .import-upload,.import-drop .import-file { width:calc(50% - .35rem); }
+  .import-drop .import-upload,.import-drop .import-file-toggle { padding:.5rem; font-size:.77rem; }
+  .import-drop .import-settings { padding-inline:.45rem; }
+  .import-drop .import-file[data-expanded=true] { width:100%; }
+  .import-drop .import-file-icon > svg:first-child,.import-drop .import-upload > svg { width:42px; height:42px; }
+}
+.import-picker button {
+  display:inline-flex; justify-content:center; align-items:center; gap:.35rem; border-radius:7px;
+  min-height:2rem; color:var(--fl-ink); background:transparent; border:0; cursor:pointer; font:inherit;
+}
+.import-picker button:hover { background:var(--import-tint); }
+.import-picker button svg { transition:transform .2s; }
+.import-picker button[aria-expanded=true] svg { transform:rotate(180deg); }
+.import-batch fieldset {
+  border: 0;
+  padding: 0 0 1rem;
+  margin: 0;
+  min-width: 0;
+}
+.import-batch details { margin-block: .8rem; }
+.import-batch summary { cursor: pointer; }
+.import-settings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: .8rem;
+  padding: .6rem 0;
+}
+.import-settings label { display: grid; min-width: 0; gap: .35rem; font-size: .875rem; }
+.import-settings :is(input,select) { width: 100%; min-width: 0; box-sizing: border-box; }
+/* Match the width of the editable cell, including the wrapping text mirror. */
+.import-batch .import-review .import-category > .import-picker {
+  display: block;
+  position: relative;
+  width: 100%;
+}
+.import-batch .import-picker button {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 0 .35rem;
+}
+.import-batch .import-review .import-picker :is(textarea, .import-editor > span) {
+  padding-inline: .45rem 1.8rem;
+  border-radius: 8px;
+}
+.import-batch .import-review .import-picker,
+.import-batch .import-review select {
+  border-radius: 8px;
+  background-color: var(--fl-card);
+  box-shadow: inset 0 0 0 1px var(--fl-line);
+}
+.import-batch select { width: 100%; max-width: 100%; border-radius: 8px; }
+.import-batch .import-review select { padding-inline: .45rem .25rem; cursor: pointer; }
+.import-suggestions {
+  width: var(--radix-popover-trigger-width);
+  max-height: min(16rem, var(--radix-popover-content-available-height));
+  box-sizing: border-box;
+  overflow: auto;
+  overscroll-behavior: contain;
+  z-index: 100;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--fl-card, Canvas);
+  border: 1px solid var(--fl-line, ButtonBorder);
+  color: var(--fl-ink, CanvasText);
+  box-shadow: 0 8px 28px #06182b24;
+  font-size: .875rem;
+  animation: import-enter .18s cubic-bezier(.18,.78,.28,1);
+}
+.import-suggestions[data-side=top] { --import-offset: 7px; }
+.import-suggestions[data-state=closed] { animation: import-leave .13s ease-in forwards; }
+.import-suggestions [role=option] {
+  padding: .45rem .55rem;
+  overflow-wrap: anywhere;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.import-suggestions [role=option]:is([aria-selected=true], :hover) {
+  background: var(--fl-frame, Highlight);
+  color: var(--fl-ink, HighlightText);
+}
+
+@keyframes import-enter { from { opacity: 0; transform: translateY(var(--import-offset, -7px)); } }
+@keyframes import-leave { to { opacity: 0; transform: translateY(var(--import-offset, -7px)); } }
+@keyframes import-check { from { opacity: 0; transform: scale(.5); } }
+@keyframes import-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  .import-batch *, .import-suggestions { animation: none !important; transition: none !important; }
+
+}

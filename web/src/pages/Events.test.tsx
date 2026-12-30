@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -102,4 +102,47 @@ test("deleting an event calls deleteEvent", async () => {
   await waitFor(() => expect(screen.getByText("Hawaii")).toBeInTheDocument());
   await userEvent.click(screen.getByRole("button", { name: /delete Hawaii/i }));
   expect(deleteEvent).toHaveBeenCalledWith(7);
+});
+
+test("a late tag response cannot replace another event's members", async () => {
+  getEvents.mockResolvedValue([...EVENTS, { ...EVENTS[0], id: 8, name: "Wedding" }]);
+  let finish!: (tags: number[]) => void;
+  getEventTransactions.mockReturnValueOnce(new Promise(resolve => { finish = resolve; })).mockResolvedValueOnce([3]);
+  render(<Events />);
+  await userEvent.click(await screen.findByLabelText("Tag transactions for Hawaii"));
+  expect(screen.getByText("Save members")).toBeDisabled();
+  await userEvent.click(screen.getByLabelText("Tag transactions for Wedding"));
+  expect(await screen.findByLabelText("Tag Groceries")).toBeChecked();
+  await act(async () => finish([1, 2]));
+  await userEvent.click(screen.getByText("Save members"));
+  expect(setEventTags).toHaveBeenCalledWith(8, [3]);
+});
+
+test("a failed load clears old selections and blocks saving until retry succeeds", async () => {
+  getEvents.mockResolvedValue([...EVENTS, { ...EVENTS[0], id: 8, name: "Wedding" }]);
+  render(<Events />);
+  await userEvent.click(await screen.findByLabelText("Tag transactions for Hawaii"));
+  expect(await screen.findByLabelText("Tag Flight")).toBeChecked();
+  getEventTransactions.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce([3, 99]);
+  await userEvent.click(screen.getByLabelText("Tag transactions for Wedding"));
+  expect(await screen.findByRole("alert")).toBeVisible();
+  expect(screen.queryByLabelText("Tag Flight")).toBeNull();
+  expect(screen.getByText("Save members")).toBeDisabled();
+  await userEvent.click(screen.getByText("Try again"));
+  expect(await screen.findByLabelText("Tag Flight")).not.toBeChecked();
+  await userEvent.click(screen.getByText("Save members"));
+  expect(setEventTags).toHaveBeenCalledWith(8, [3, 99]);
+});
+
+test("a failed membership save leaves the current selection available for retry", async () => {
+  setEventTags.mockRejectedValueOnce(new Error("offline"));
+  render(<Events />);
+  await userEvent.click(await screen.findByLabelText("Tag transactions for Hawaii"));
+  await userEvent.click(await screen.findByLabelText("Tag Flight"));
+  await userEvent.click(screen.getByText("Save members"));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/could not save/i);
+  expect(screen.getByLabelText("Tag Flight")).not.toBeChecked();
+  await userEvent.click(screen.getByText("Save members"));
+  expect(setEventTags).toHaveBeenLastCalledWith(7, [2]);
+  await waitFor(() => expect(screen.queryByText("Save members")).toBeNull());
 });

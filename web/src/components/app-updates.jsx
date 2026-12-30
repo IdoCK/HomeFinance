@@ -1,3 +1,4 @@
+import { toast } from 'sonner';
 import { useEffect, useState } from 'react';
 import { Surface } from '@/components/calm';
 
@@ -24,8 +25,12 @@ export function AppUpdates() {
         method: 'POST', headers: { 'X-HomeFinance-Update': '1' },
       });
       const data = await response.json();
+      if (!response.ok) toast.error('Update failed');
+      else if (data.pending) toast.success('Update installed. Reopen HomeFinance to finish.');
+      else toast.info(data.available ? 'Update available' : 'HomeFinance is up to date');
       setResult(response.ok ? data : { error: data.detail });
     } catch {
+      toast.error("Could not reach HomeFinance");
       setResult({ error: 'Could not reach HomeFinance. Reopen the app and try again.' });
     } finally {
       setBusy('');

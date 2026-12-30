@@ -1,15 +1,16 @@
+import { ChartBaseline } from '@/components/charts/chart-baseline';
 import { MovableBlock } from './movable-block';
 import { moveBlock } from './use-dashboard-changes';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
-import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis, ReferenceLine } from 'recharts';
+import { Cell, Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis, ReferenceLine } from 'recharts';
 import type { HomeMoney, MonthlyHomeData, HomeActuals } from '@/lib/home-api';
 import { SpendingMix } from './spending-mix';
 import { CategoryTrends } from './category-trends';
 import { ChangeComparison } from './change-comparison';
 import { CashflowHistory } from './cashflow-history';
 import { useCategoryHistory } from './use-category-history';
-import { labels, widgetLabel, type Layout, type Widget } from './dashboard-layout';
+import { labels, widgetKey, widgetLabel, type Layout, type Widget } from './dashboard-layout';
 import { Count } from '../period-motion';
 import { monthName } from './home-months';
 
@@ -67,13 +68,16 @@ function MetricChart({widget:w,data,money}:Pick<Props,'data'|'money'> & {widget:
       !points.some(p=>p.value!=null) ? <p>{w.metric==='category' && history.isPending?'Loading history…':'No recorded values available.'}</p> :
       <ResponsiveContainer width="100%" height={210}>
         <Plot data={points} aria-label={title+' by month'} margin={{right:12,top:8}}>
+          <ChartBaseline />
           <CartesianGrid vertical={false} stroke="var(--rule)"/>
           <XAxis dataKey="month" tickFormatter={s=>s.slice(0,3)} tickLine={false} axisLine={false} fontSize={12}/>
           <YAxis width={54} tickFormatter={n=>new Intl.NumberFormat('en',{notation:'compact'}).format(n)+(w.metric==='rate'?'%':'')} tickLine={false} axisLine={false} fontSize={12}/>
           <ReferenceLine y={0} stroke="var(--fl-muted)"/>
           <Tooltip formatter={n=>format(Number(n))} contentStyle={{background:'var(--panel)',borderColor:'var(--rule)'}}/>
           {w.chart==='line'?<Line name={title} type="linear" dataKey="value" stroke={color} strokeWidth={2.5} isAnimationActive={false}/>:
-            <Bar name={title} dataKey="value" fill={color} maxBarSize={40} radius={3} isAnimationActive={false}/>}
+            <Bar name={title} dataKey="value" fill={color} maxBarSize={40} radius={3} isAnimationActive={false}>
+              {points.map(p => <Cell key={p.month} className={(p.value ?? 0) < 0 ? 'reverse' : undefined}/>)}
+            </Bar>}
         </Plot>
       </ResponsiveContainer>}
   </section>;
@@ -98,8 +102,7 @@ export function LedgerGrid({data,layout,choose,money,editPie,change}:Props) {
     {reviewOnly && !data.review_count && <p>No transactions need review.</p>}
     {layout.widgets.map((w,i)=>{
       if(w.kind==='review' && !data.review_count) return null;
-      const identity=(item:Widget)=>item.kind==='metric' ? [item.metric,item.category,item.chart].join(':') : item.kind;
-      const key=identity(w)+':'+layout.widgets.slice(0,i).filter(item=>identity(item)===identity(w)).length;
+      const key=widgetKey(layout.widgets,i);
       function renderBlock() {
         switch(w.kind) {
           case 'mix':return <SpendingMix key={data.month} data={data} whole={whole} money={money} excluded={layout.excluded ?? undefined} onEditCategories={editPie}/>;

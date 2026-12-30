@@ -20,7 +20,7 @@ from openpyxl import Workbook
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-MENU_ACCENTS = {'joint': '#81d1f0', 'you': '#89ceff', 'spouse': '#ffb95f'}
+MENU_ACCENTS = {'joint': '#81d1f0', 'you': '#89ceff', 'spouse': '#efa4bf'}
 
 
 def _fixture_helpers():
@@ -101,6 +101,7 @@ def _browser(base, directory):
         page = browser.new_page(viewport={'width': 1440, 'height': 1000})
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
+        page.add_init_script("localStorage.setItem('hf-theme', 'dark')")
         page.goto(base, wait_until='networkidle')
         expect(page.get_by_role('heading', name='February 2020', exact=True)).to_be_visible()
         page.get_by_role('button', name='February 2020', exact=True).click()
@@ -117,7 +118,8 @@ def _browser(base, directory):
             expect(selected).to_have_attribute('aria-pressed', 'true')
             accent = MENU_ACCENTS[persona].lstrip('#')
             red, green, blue = bytes.fromhex(accent)
-            expect(selected).to_have_css('background-color', f'rgb({red}, {green}, {blue})')
+            page.wait_for_function("""color => getComputedStyle(document.querySelector('.persona-rail'),
+                '::before').backgroundColor === color""", arg=f'rgb({red}, {green}, {blue})')
         page.wait_for_load_state('networkidle')
         page.evaluate("""()=>{let e=document.createElement('div');e.textContent='ISOLATED EXECUTABLE UPGRADE FIXTURE - EXAMPLE AMOUNTS';e.style.cssText='position:fixed;bottom:0;left:0;right:0;z-index:99999;background:#ffe19a;color:#262329;text-align:center;padding:5px;font:700 12px sans-serif';document.body.append(e)}""")
         page.screenshot(path=str(directory / 'frozen-upgrade-home.png'), full_page=True)

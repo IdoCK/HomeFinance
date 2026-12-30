@@ -89,7 +89,6 @@
 .ls-ring { width:146px; margin:auto; position:relative; }
 .ls-ring svg { width:100%; }
 .ls-ring circle { cursor:pointer; }
-.ls-ring circle:hover { stroke-width:18; }
 .ls-ring > div { position:absolute; inset:0; display:grid; place-content:center; text-align:center; pointer-events:none; font-size:12px; }
 .ls-ring b { font-size:17px; }
 .ls-mix-key { display:flex; flex-wrap:wrap; gap:2px 8px; padding-top:7px; }
@@ -138,7 +137,7 @@
 .ls-grid .ls-variance { padding-block:0; }
 .ls-card .ls-icon,.mix-panel .ls-icon { min-width:36px; min-height:36px; justify-content:center; }
 .ls-mix-key .ls-key { padding-block:6px; min-height:32px; }
-.ls-ring circle { transition:opacity .18s,stroke-width .18s; }
+.ls-ring .mix-slice { transition:opacity .18s,d .18s; }
 .ls-ring > div { max-width:66%; margin:auto; overflow-wrap:anywhere; }
 .ls-card.ls-mix .ls-ring { width:min(100%,178px); }
 .ls-mix-key { justify-content:center; gap:0 14px; }
@@ -186,7 +185,7 @@
   .mix-side .ls-key { min-height:36px; }
   .mix-detail { padding:10px 16px; height:auto; min-height:min(320px,38dvh); overflow:visible; }
 }
-@media(prefers-reduced-motion:reduce) { .ls-ring circle { transition:none; } }
+@media(prefers-reduced-motion:reduce) { .ls-ring .mix-slice { transition:none; } }
 
 /* Reserve each slot before data arrives and keep it through month changes. */
 .ls-grid .ls-cap,.ls-grid .ls-mix,.ls-grid .ls-split { min-height:350px; }

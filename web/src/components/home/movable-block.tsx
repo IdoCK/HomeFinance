@@ -3,6 +3,7 @@ import { GripVertical } from 'lucide-react';
 
 type Props = {
   children: ReactNode;
+  preview?: ReactNode;
   id: number;
   label: string;
   disabled: boolean;
@@ -11,7 +12,7 @@ type Props = {
 };
 
 // Capture on a dedicated handle so chart scrubbing and normal page scrolling stay independent.
-export function MovableBlock({children, id, label, disabled, review, move}: Props) {
+export function MovableBlock({children, id, label, disabled, review, move, preview}: Props) {
   const cleanup = useRef<(() => void) | null>(null);
   useEffect(()=>()=>cleanup.current?.(),[]);
   const start = (event: PointerEvent<HTMLButtonElement>) => {
@@ -27,14 +28,16 @@ export function MovableBlock({children, id, label, disabled, review, move}: Prop
     // Hit-test fixed slots, never moving cards. This avoids toggling back and
     // forth when the two rows have different heights or a full-width review.
     const slots = tiles.map(tile => tile.getBoundingClientRect());
-    const scrollStart = window.scrollY;
+    const panel = grid.closest<HTMLElement>('.dash-body');
+    const scrollY = () => panel ? panel.scrollTop : window.scrollY;
+    const scrollStart = scrollY();
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const shifts = new Map<HTMLElement, Animation>();
     let slot = from;
     let committed = false;
     let anchor = origin;
     let x=event.clientX, y=event.clientY, frame=0;
-    const preview = (next: number) => {
+    const showOrder = (next: number) => {
       if (next === slot) return;
       slot = next;
       // CSS order preserves pointer capture, chart state and focus until drop.
@@ -76,23 +79,26 @@ export function MovableBlock({children, id, label, disabled, review, move}: Prop
         tiles.forEach(tile => tile.style.removeProperty('order'));
       }
     };
-    const escape = (e: KeyboardEvent) => { if(e.key==='Escape') clear(); };
+    const escape = (e: KeyboardEvent) => {
+      if(e.key==='Escape') { e.preventDefault(); clear(); }
+    };
     let anchorScroll = scrollStart;
     const paint = () => {
-      const pageY = y + window.scrollY - scrollStart;
+      const pageY = y + scrollY() - scrollStart;
       const next = slots.findIndex(rect => x >= rect.left && x <= rect.right &&
         pageY >= rect.top && pageY <= rect.bottom);
       if (next >= 0 && slot !== next) {
-        preview(next);
-        anchorScroll = window.scrollY;
+        showOrder(next);
+        anchorScroll = scrollY();
       }
       const left = x - dx - anchor.left;
-      const top = y - dy - anchor.top + window.scrollY - anchorScroll;
+      const top = y - dy - anchor.top + scrollY() - anchorScroll;
       source.style.transform='translate3d('+left+'px,'+top+'px,0)';
     };
     const scroll = () => {
-      const speed = y<56 ? -12 : y>innerHeight-56 ? 12 : 0;
-      if(speed) { window.scrollBy(0,speed); paint(); }
+      const viewport = panel?.getBoundingClientRect();
+      const speed = y < (viewport?.top ?? 0) + 42 ? -10 : y > (viewport?.bottom ?? innerHeight) - 42 ? 10 : 0;
+      if(speed) { (panel ?? window).scrollBy(0,speed); paint(); }
       frame=requestAnimationFrame(scroll);
     };
     function track(e:globalThis.PointerEvent) {
@@ -146,7 +152,7 @@ export function MovableBlock({children, id, label, disabled, review, move}: Prop
         const tile=event.currentTarget.parentElement!;
         const next=step<0?tile.previousElementSibling:tile.nextElementSibling;
         if(next instanceof HTMLElement && next.dataset.block!=null) move(id,Number(next.dataset.block));
-      }}><GripVertical size={16}/></button>
+      }}><GripVertical size={16} aria-hidden/>{preview}</button>
     {children}
   </div>;
 }

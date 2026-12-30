@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { Sector } from 'recharts';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowUpRight, ChevronRight, SlidersHorizontal, X } from 'lucide-react';
 import type { HomeMoney, MonthlyHomeData } from '@/lib/home-api';
@@ -17,9 +18,9 @@ type Props = {
 };
 
 type RingProps = Pick<Props, 'whole' | 'money'> & {
-  slices: { id?: string; name: string; spend: number; share: number; color: string }[];
+  slices: { id: string; name: string; spend: number; share: number; color: string }[];
   total: number;
-  show: (id?: string, group?: boolean) => void;
+  show: (id?: string) => void;
   selectedIndex?: number;
 };
 
@@ -28,23 +29,24 @@ const radius = 56;
 function MixRing({ slices, total, whole, money, show, selectedIndex }: RingProps) {
   const [preview, setPreview] = useState<number>();
   const expanded = selectedIndex !== undefined;
-  const active = selectedIndex ?? preview ?? -1;
+  const active = preview ?? selectedIndex ?? -1;
   const highlighted = slices[active];
   return <div className="ls-ring">
     <svg viewBox="0 0 144 144" role="group" aria-label={'Spending by category, ' + money(total) + ' plotted'}>
       {slices.map((c,i) => {
         const offset = slices.slice(0,i).reduce((sum,s)=>sum+s.share,0);
         const sweep = c.share * 360;
-        const gap = slices.length === 1 ? 0 : Math.min(24, c.share * 310);
-        // A round cap extends half a stroke beyond the dash. Keep it inside
-        // the slice boundary even at the widest point of the hover animation.
-        const limit = gap ? 2 * radius * Math.sin(gap * Math.PI / 360) * .9 : 18;
-        const label = c.name + ' ' + Math.round(c.share * 100) + '%';
-        return <g key={c.id ?? 'group:other'} transform={`rotate(${offset * 360 - 90} 72 72)`} fill="none">
-          {/* Reset the width transition if filtering changes this slice's angle. */}
-          <circle key={sweep} cx="72" cy="72" r={radius} strokeWidth={Math.min(active === i ? 18 : 15, limit)}
-            opacity={active < 0 || active === i ? 1 : .35} stroke={c.color} strokeLinecap="round"
-            transform={`rotate(${gap / 2} 72 72)`} pathLength="360" strokeDasharray={`${sweep - gap} 360`}
+        // Only the corners tighten on small sectors. Their radial span stays
+        // identical to every other slice, even for fractions of a percent.
+        const half = active === i ? 9 : 7.5;
+        const gap = slices.length === 1 ? 0 : Math.min(3, sweep * .12);
+        const corner = Math.min(half, (sweep - gap) * .34);
+        const label = c.name + ' ' + (c.share < .005 ? '<1' : Math.round(c.share * 100)) + '%';
+        return <g key={c.id} transform={`rotate(${offset * 360 - 90} 72 72)`} fill="none">
+          <Sector className="mix-slice" cx={72} cy={72}
+            innerRadius={radius-half} outerRadius={radius+half}
+            startAngle={-gap/2} endAngle={-sweep+gap/2} cornerRadius={corner}
+            opacity={active < 0 || active === i ? 1 : .35} fill={c.color}
             aria-hidden="true" pointerEvents="none" />
           {/* The full sector remains interactive, including the gaps between caps. */}
           <circle cx="72" cy="72" r={radius} strokeWidth={18} stroke="transparent"
@@ -55,10 +57,10 @@ function MixRing({ slices, total, whole, money, show, selectedIndex }: RingProps
             onKeyDown={event => {
               if (event.key === 'Enter' || event.key === ' ') {
                 event.preventDefault();
-                if (!event.repeat) show(c.id, c.id == null);
+                if (!event.repeat) show(c.id);
               }
             }}
-            onClick={() => show(c.id, c.id == null)}><title>{label} · {money(c.spend)}</title></circle>
+            onClick={() => show(c.id)}><title>{label} · {money(c.spend)}</title></circle>
           <circle className="mix-focus" cx="72" cy="72" r="68" pathLength="360" strokeLinecap="round"
             strokeDasharray={`${sweep} 360`} strokeWidth="2" pointerEvents="none" aria-hidden="true"/>
         </g>;
@@ -77,7 +79,6 @@ export function SpendingMix({data, whole, money, excluded, onEditCategories}: Pr
   const opener = useRef<HTMLElement | SVGElement | null>(null);
   const [open, setOpen] = useState(false);
   const [selection, setSelection] = useState<string>();
-  const [others, setOthers] = useState(false);
   const { visible, filtered, historyIncludesRent } = pieCategories(data.categories, excluded);
   const available = data.composition !== 'unavailable' && data.summary.spend != null && visible.every(c => c.spend != null);
   const positive = available ? visible.filter(c => (c.spend ?? 0) > 0) : [];
@@ -86,15 +87,16 @@ export function SpendingMix({data, whole, money, excluded, onEditCategories}: Pr
   const valid = total > 0;
   const empty = data.categories.length > 0 && !visible.length ? 'All categories hidden'
     : !available ? 'No spending breakdown available' : refunds ? 'Net refunds only' : 'No spending this month';
-  const rest = positive.length > 4 ? positive.slice(3) : [];
-  const entries = rest.length ? [...positive.slice(0,3), {name:'Other categories', id:undefined, spend:rest.reduce((sum,c)=>sum+(c.spend ?? 0),0)}] : positive;
   const colors = ['var(--primary)','var(--mix-blue)','var(--mix-amber)','var(--mix-green)'];
-  const slices = entries.map(({ id, name, spend }, i) => ({ id, name, spend: spend!, color: colors[i], share: spend! / total }));
+  const slices = positive.map(({ id, name, spend }, i) => ({
+    id, name, spend: spend!, share: spend! / total,
+    color: colors[i] ?? 'oklch(var(--slice-lightness, 55%) 0.13 ' + (i * 137.508 % 360) + ')',
+  }));
   const category = visible.find(c => c.id === selection);
-  const selectedIndex = category ? slices.findIndex(c => c.id === category.id || (c.id == null && rest.includes(category))) : others ? 3 : -1;
+  const selectedIndex = slices.findIndex(c => c.id === category?.id);
   const period = monthName(data.month);
 
-  function show(id?: string, group = false) {
+  function show(id?: string) {
     if (dialog.current?.dataset.state === 'closed') return;
     if (!open) {
       const target = document.activeElement;
@@ -102,7 +104,6 @@ export function SpendingMix({data, whole, money, excluded, onEditCategories}: Pr
         ? target : tile.current?.querySelector('[aria-label="All spending categories"]') ?? null;
     }
     setSelection(id);
-    setOthers(group);
     setOpen(true);
     dialog.current?.querySelectorAll('.mix-content,.mix-detail').forEach(node=>node.scrollTo?.(0,0));
   }
@@ -154,7 +155,7 @@ export function SpendingMix({data, whole, money, excluded, onEditCategories}: Pr
         <div className="mix-content" data-ring={valid}>
           {valid && <div className="mix-side"><MixRing {...ringProps} selectedIndex={selectedIndex}/></div>}
           <div className="mix-detail">
-            {(others || category) && <button type="button" className="mix-back" onClick={() => show()}><ArrowLeft size={16}/> All categories</button>}
+            {category && <button type="button" className="mix-back" onClick={() => show()}><ArrowLeft size={16}/> All categories</button>}
             {category ? <section key={category.id}>
               <h3 className="ls-row" aria-live="polite">{category.name}<strong className="ls-num">{money(category.spend)}</strong></h3>
               {valid && category.spend != null && category.spend > 0 && <p>{(100*category.spend/total).toFixed(1)}% of chart</p>}
@@ -162,14 +163,14 @@ export function SpendingMix({data, whole, money, excluded, onEditCategories}: Pr
               {category.trend.some(t => t.spend != null) && <details>
                 <summary>Spending over time{historyIncludesRent(category.name) && ' (including rent)'}</summary>
                 <CategoryHistory category={{ ...category, trend: [...category.trend].sort((a,b) => b.month.localeCompare(a.month)) }}
-                  color={colors[selectedIndex] ?? colors[0]} money={money}/>
+                  color={slices[selectedIndex]?.color ?? colors[0]} money={money}/>
               </details>}
               <h4>Merchants</h4>
               <dl className="mh-values">{[...category.merchants].sort((a,b)=>(b.spend ?? -Infinity)-(a.spend ?? -Infinity)).map(m=>
                 <div key={m.name}><dt>{m.name}</dt><dd>{money(m.spend)}</dd></div>)}</dl>
               {!category.merchants.length && <p>No merchant details available.</p>}
-            </section> : <><h3>{others ? 'Other categories' : 'All categories'}</h3>
-              {(others ? rest : visible).map(c=><button type="button" className="mix-line" aria-label={c.name + ' ' + money(c.spend)} key={c.id} onClick={()=>show(c.id)}>
+            </section> : <><h3>All categories</h3>
+              {visible.map(c=><button type="button" className="mix-line" aria-label={c.name + ' ' + money(c.spend)} key={c.id} onClick={()=>show(c.id)}>
                 <span>{c.name}</span><b className="ls-num">{money(c.spend)}</b><ChevronRight size={16}/></button>)}</>}
           </div>
         </div>

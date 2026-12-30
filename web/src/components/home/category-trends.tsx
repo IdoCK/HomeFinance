@@ -78,7 +78,7 @@ function TrendPlot({ series, selected, data, format, expanded, onChange }: PlotP
         <span key={m} className="ct-month" style={{left:x(i)+'%'}}>{monthName(m).slice(0,3)}{last >= 12 && <small> ’{m.slice(2,4)}</small>}</span>)}
       <span className="ct-rule" style={{left:x(index)+'%'}}/>
       {lines.map(({name,color,amounts}) => <div key={name} aria-hidden="true" className="ct-line"
-        style={{color,opacity:highlight && selected.includes(highlight) && highlight !== name ? .18 : 1}}>
+        style={{color,transformOrigin:'center '+y(0)+'%',opacity:highlight && selected.includes(highlight) && highlight !== name ? .18 : 1}}>
         <svg viewBox="0 0 100 100" preserveAspectRatio="none">
           {amounts.map((v,i) => {
             const prev = amounts[i-1];

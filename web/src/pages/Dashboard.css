@@ -44,7 +44,7 @@
 .db-metric .recharts-responsive-container{margin-block:auto}
 .dash-shade{position:fixed;inset:0;z-index:1000;background:rgb(14 20 26/.32)}
 .dash-edit{position:fixed;z-index:1001;top:50%;left:50%;transform:translate(-50%,-50%);
-  width:min(520px,calc(100vw - 24px));max-height:calc(100dvh - 40px);display:flex;flex-direction:column;
+  width:min(640px,calc(100vw - 24px));max-height:calc(100dvh - 40px);display:flex;flex-direction:column;
   font:400 14px/1.45 var(--font-sans);color:var(--on-surface);background:var(--panel);border-radius:10px;
   box-shadow:0 24px 72px #0002;overflow:hidden}
 .dash-edit header,.dash-edit footer{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:16px 22px}
@@ -60,10 +60,7 @@
 .dash-checks label{display:flex;align-items:center;gap:10px;cursor:pointer;min-height:30px;overflow-wrap:anywhere}
 .dash-checks label:has(:disabled){color:var(--fl-muted)}
 .dash-checks input{width:16px;height:16px;accent-color:var(--primary);flex-shrink:0}
-.dash-edit ol{margin:0;padding:0}
-.dash-edit li{display:flex;align-items:center;gap:3px;border-top:1px solid var(--rule);padding:5px 0}
-.dash-edit li span{margin-right:auto;overflow-wrap:anywhere}
-.dash-edit li button,.dash-edit header button{padding:6px;min-width:32px;min-height:32px;border-color:transparent}
+.dash-edit header button{padding:6px;min-width:32px;min-height:32px;border-color:transparent}
 .dash-buttons{display:flex;flex-wrap:wrap;gap:7px}
 .dash-buttons:empty{display:none}
 .dash-buttons select{min-width:0;max-width:100%}
@@ -76,7 +73,7 @@
   .ls-funds > div:nth-child(3){border:0}
   .db-grid{gap:12px}.db-block>.ls-card,.db-block>.mh-panel{padding:14px}
   .ls-home .ls-header:not(:has(.ls-funds)){grid-template-columns:minmax(0,1fr)}
-  .dash-body{padding:16px}.dash-edit li{font-size:13px}.dash-edit li button{padding:4px}
+  .dash-body{padding:16px}
   .dash-edit header,.dash-edit footer{padding:12px 16px}
 }
 .db-block{position:relative;display:grid;grid-template-columns:minmax(0,1fr);min-width:0}
@@ -100,3 +97,59 @@
 }
 @media(max-width:1040px){.db-grip{top:9px;left:3px}}
 @media(max-width:640px){.db-grip{top:7px;left:2px}}
+
+/* Same column breakpoints and full-row cards as the live dashboard. */
+.dash-edit .dash-preview { gap:10px; padding:10px; border-radius:10px; background:var(--fl-canvas); }
+.dash-preview .db-block {
+  border:1px solid var(--rule);
+  background:var(--panel);
+  border-radius:7px;
+  min-height:92px;
+}
+.dash-preview .db-block[data-review=true] { min-height:58px; }
+.dash-preview .db-block:has(.db-grip:hover,.db-grip:focus-visible), .dash-preview .db-block[data-lifted] {
+  border-color:var(--primary);
+}
+.dash-edit .dash-preview .db-grip {
+  position:static;
+  display:grid;
+  grid-template-columns:16px 28px minmax(0,1fr);
+  gap:9px;
+  justify-items:start;
+  align-content:center;
+  align-items:center;
+  width:100%;
+  height:100%;
+  padding:12px 39px 12px 7px;
+  border:0;
+  border-radius:inherit;
+  background:transparent;
+  color:var(--fl-ink);
+  text-align:left;
+  white-space:normal;
+  font-weight:550;
+  opacity:1;
+  cursor:grab;
+}
+.dash-preview .db-grip>span { overflow-wrap:anywhere; }
+.dash-preview .db-grip>svg:first-child { color:var(--fl-muted); }
+.dash-preview .db-grip:active {cursor:grabbing}
+.dash-preview .db-grip[aria-disabled=true] {cursor:default;touch-action:auto}
+.dash-preview .dash-graph { color:var(--primary); }
+.dash-preview .db-grip small {display:block;font-weight:400}
+.dash-edit .dash-preview :is(.dash-delete,.dash-categories) {
+  position:absolute;
+  z-index:3;
+  border:0;
+  min-height:30px;
+  padding:5px;
+  background:transparent;
+}
+.dash-edit .dash-preview .dash-delete {top:5px;right:5px;width:31px;color:var(--fl-muted)}
+.dash-edit .dash-preview .dash-delete:hover:not(:disabled) {color:var(--error);background:var(--error-container)}
+.dash-edit .dash-preview .dash-categories {left:58px;bottom:4px;font-size:12px;color:var(--primary);text-decoration:underline;text-underline-offset:3px}
+.dash-preview .db-block:has(.dash-categories) .db-grip {padding-bottom:31px}
+@media(max-width:1040px){
+  .dash-preview .db-block {min-height:62px}
+  .dash-preview .db-block:has(.dash-categories) {min-height:78px}
+}

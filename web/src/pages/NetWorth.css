@@ -10,7 +10,7 @@
 }
 
 .nw-line, .nw-changes, .nw-changes > div, .nw-split, .nw-split > div,
-.nw-tools, .nw-tools label, .nw-fields {
+.nw-tools, .nw-fields {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -19,7 +19,7 @@
 }
 
 .nw-line { justify-content: space-between; }
-.nw-heading > span, .nw-muted, .nw-card dt, .nw-tools label, .nw-benchmarks dd:last-child {
+.nw-heading > span, .nw-muted, .nw-card dt, .nw-benchmarks dd:last-child {
   font-size: 13px;
   color: var(--fl-muted);
 }
@@ -62,61 +62,78 @@
   border-top: 1px solid var(--fl-line);
   padding-top: 16px;
 }
-.nw-split i {
-  display: inline-block;
-  width: 9px;
-  height: 9px;
-  margin-right: 6px;
-  border-radius: 50%;
-}
 .nw-split dd, .nw-account strong { font-weight: 600; }
 .nw-accounts ul { list-style: none; padding: 0; }
 .nw-account { padding-block: 13px; border-top: 1px solid var(--fl-line); }
 .nw-account:last-child { padding-bottom: 0; }
-.nw-account-name { display: grid; gap: 2px; margin-right: auto; }
+.nw-row, .nw-history-link, .nw-statements button[aria-pressed], .nw-remove {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.nw-history-link {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 6px;
+  border-radius: var(--radius-control);
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+.nw-history-link:is(:hover, [aria-expanded=true]) { background: var(--fl-frame); }
+.nw-chevron { flex: none; color: var(--fl-muted); }
+.nw-history-link[aria-expanded=true] .nw-chevron { transform: rotate(90deg); }
+@media (prefers-reduced-motion: no-preference) {
+  .nw-chevron { transition: transform 160ms ease; }
+}
+.nw-account-name { display: grid; gap: 2px; margin-right: auto; min-width: 0; }
+.nw-amount { font-size: 16px; text-align: right; letter-spacing: -.02em; }
+.nw-spark { width: 86px; height: 28px; flex: none; }
+.nw-tools { gap: 6px; }
+.nw-tools button { min-height: 40px; }
+.nw-detail { min-width: 0; padding: 16px 6px 0; }
 .nw-history {
-  scroll-margin-top: calc(var(--bar-height) + 16px);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
-  border-top: 1px solid var(--fl-line);
-  padding-top: 14px;
 }
 .nw-history h3 { margin: 0; font: 600 15px/1.3 var(--font-heading); }
-.nw-history select { width: min(100%, 22rem); text-overflow: ellipsis; cursor: pointer; }
-.nw-history-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 40px;
-  padding: 4px 8px;
-  color: var(--fl-muted);
+.nw-remove {
+  margin: 10px 0 0 auto;
+  gap: 6px;
+  min-height: 36px;
   font-size: 13px;
+  color: var(--fl-muted);
+  cursor: pointer;
+}
+.nw-statements { display: grid; gap: 8px; min-width: 0; }
+.nw-statements summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding-block: 8px;
+}
+.nw-statements > :not(summary) { margin-top: 8px; }
+.nw-statements button[aria-pressed] {
+  width: 100%;
+  justify-content: space-between;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--fl-line);
   border-radius: var(--radius-control);
   cursor: pointer;
+  color: inherit;
+  text-align: left;
 }
-.nw-history-link:is(:hover, [aria-pressed=true]) {
-  color: var(--fl-ink);
-  background: var(--fl-frame);
-}
-.nw-history-link[aria-pressed=true] { font-weight: 600; }
-.nw-history-link:focus-visible { outline: 2px solid var(--primary); }
-.nw-spark { width: 96px; height: 28px; }
-.nw-tools { gap: 6px; }
-.nw-tools label { gap: 6px; margin-right: 6px; }
-.nw-tools input { width: 9rem; text-align: right; }
-.nw-remove {
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 40px;
-  color: var(--fl-muted);
-  cursor: pointer;
+.nw-statements button[aria-pressed=true] {
+  background: var(--fl-card);
+  border-color: currentColor;
+  font-weight: 600;
 }
 .nw-fields { align-items: end; }
 .nw-fields label { display: grid; gap: 5px; min-width: 0; font-size: 13px; }
 .nw-fields input { width: 12rem; }
-.nw-card :is(input:not([type=checkbox]), select) {
+.nw-card :is(input, select) {
   max-width: 100%;
   min-width: 0;
   min-height: 40px;
@@ -127,10 +144,17 @@
   background: var(--fl-card);
   font-size: 14px;
 }
-.nw-accounts > button, .nw-manage > button { justify-self: start; }
 .nw-manage, .nw-details section { margin-top: 16px; }
 .nw-manage { gap: 10px; }
-.nw-manage button:disabled { opacity: .55; cursor: default; }
+.nw-editor {
+  margin: 0 0 16px;
+  padding: 12px;
+  background: var(--fl-frame);
+  border: 1px solid var(--fl-line);
+  border-radius: var(--radius-control);
+}
+.nw-editor input { scroll-margin-top: calc(var(--bar-height, 72px) + 64px); }
+.nw-accounts button:disabled { opacity: .55; cursor: default; }
 .nw-details summary { cursor: pointer; font-weight: 600; }
 .nw-benchmarks {
   display: grid;
@@ -140,11 +164,14 @@
 }
 .nw-benchmarks dd:first-of-type { padding-block: 4px; font-size: 18px; font-weight: 600; }
 
+@container (max-width: 840px) {
+  .nw-row { flex-direction: column; align-items: stretch; gap: 6px; }
+  .nw-tools button { flex: 1 1 auto; justify-content: center; }
+}
 @container (max-width: 700px) {
   .nw-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .nw-summary > div:first-child { grid-column: 1 / -1; }
   .nw-summary > div:first-child dd { font-size: clamp(25px, 7.4cqi, 38px); }
-  .nw-tools, .nw-history select { width: 100%; }
   .nw-fields label { flex: 1 0 min(100%, 160px); }
   .nw-fields :is(input, select) { width: 100%; }
 }
@@ -152,9 +179,8 @@
   .nw-summary { grid-template-columns: 1fr; gap: 8px; }
   .nw-summary > div:not(:first-child) { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px; }
   .nw-summary > div:not(:first-child) dd { margin: 0; font-size: 16px; }
-  .nw-tools label { width: 100%; }
-  .nw-tools input { flex: 1; }
-  .nw-remove { margin-left: auto; }
+  .nw-history-link { gap: 6px; }
+  .nw-tools button { flex-basis: 100%; }
 }
 
 .nw-month { display:flex; align-items:center; gap:4px; max-width:100%; }
@@ -169,5 +195,6 @@
   background:color-mix(in srgb, #df981e 10%, var(--panel)); border-left:3px solid #c78613; font-size:13px; }
 .nw-attention { font-size:13px; font-weight:600; }
 @container (max-width:560px) {
+  .nw-spark { display: none; }
   .nw-heading .nw-month { width:100%; justify-content:space-between; }
 }

@@ -1,5 +1,5 @@
 import { Count } from "@/components/period-motion";
-import { useChartMotion, matchCategory } from './chart-motion';
+import { chartMotion } from './chart-motion';
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { formatMoney } from "@/components/money";
 import { categoryColor } from "./_svg";
@@ -28,7 +28,6 @@ export function DonutChart({
   ariaLabel?: string;
   valueFormat?: (n: number) => string;
 }) {
-  const chartMotion = useChartMotion();
   const data = slices.filter((s) => s.value > 0).map((s, i) => ({ ...s, color: s.color ?? categoryColor(i) }));
   if (data.length === 0) {
     return <div style={{ fontSize: 12, color: "var(--fl-muted)" }}>No data in range.</div>;
@@ -52,7 +51,7 @@ export function DonutChart({
               strokeWidth={2}
               onClick={onSelect ? (sector) => onSelect(String(sector.name)) : undefined}
               style={{ cursor: onSelect ? "pointer" : undefined }}
-              {...chartMotion} animationMatchBy={matchCategory}
+              {...chartMotion}
             >
               {data.map((s) => <Cell key={s.name} fill={s.color} fillOpacity={!selected || selected === s.name ? 1 : 0.2} />)}
             </Pie>

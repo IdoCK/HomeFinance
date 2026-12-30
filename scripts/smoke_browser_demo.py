@@ -4,6 +4,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import sys
+import re
 from threading import Thread
 
 from playwright.sync_api import expect, sync_playwright
@@ -45,7 +46,8 @@ def verify(directory):
                 grip = page.get_by_role('button', name='Reorder Spending mix')
                 target = page.get_by_role('heading', name='Category changes')
                 nav = page.get_by_role('navigation', name='Main navigation')
-                expect(nav.get_by_role('link', name='Import', exact=True)).to_have_count(0)
+                expect(nav.get_by_role('link', name='Import', exact=True)).to_be_disabled()
+                expect(nav.get_by_role('button', name='Checklist', exact=True)).to_be_disabled()
                 expect(nav.get_by_role('button', name='Open navigation')).to_be_visible()
                 grip.hover()
                 bounds = target.bounding_box()
@@ -106,8 +108,9 @@ def verify(directory):
                 page.get_by_role('button', name='Assets', exact=True).click()
                 page.get_by_role('button', name='6M', exact=True).click()
                 expect(page.get_by_role('slider', name='Assets history')).to_be_visible()
-                account = page.get_by_role('combobox', name='Account for balance history')
-                expect(account).to_be_visible()
+                account = page.get_by_role('button', name=re.compile('^(Show|Hide) history for Abby checking,'))
+                account.click()
+                expect(account).to_have_attribute('aria-expanded', 'true')
                 expect(page.get_by_role('slider', name='Abby checking balance history')).to_be_visible()
                 nav.get_by_role('link', name='Ledger').click()
                 expect(page.get_by_role('textbox', name='Search Description column')).to_be_visible()

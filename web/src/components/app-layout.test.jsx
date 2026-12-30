@@ -35,11 +35,12 @@ test('every supported tool is directly discoverable and person selection stays v
   const router = createMemoryRouter([{ element: <AppLayout />, children: [{ path: '/', element: <p>Monthly view</p> }] }]);
   render(<RouterProvider router={router} />);
   const tabs = within(screen.getByRole('navigation', { name: 'Main navigation' }));
-  expect(tabs.getAllByRole('link')).toHaveLength(4);
+  expect(tabs.getAllByRole('link')).toHaveLength(5);
   expect(tabs.getByRole('button', { name: 'Open navigation' })).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Open navigation' }));
   expect(screen.queryByRole('link',{name:'Trends'})).toBeNull();
-  expect(screen.queryByText(/import/i)).toBeNull();
+  expect(tabs.getByRole('link', { name: 'Import' })).toHaveAttribute('aria-disabled', 'true');
+  expect(tabs.getByRole('button', { name: 'Checklist' })).toBeDisabled();
   const labels = ['Home', 'Analysis', 'Ledger', 'Plan', 'Budgets', 'Recurring', 'Goals', 'Events', 'Net worth', 'Financial security', 'Sources', 'Chart Studio', 'Settings', 'Guide'];
   for (const label of labels) {
     const link = screen.getByRole('link', { name: label, exact: true });
@@ -103,7 +104,8 @@ test.each(['Ada', 'Mara'])('only the main tabs offer Import for %s', async name 
   await userEvent.click(tabs.getByRole('button', { name: 'Open navigation' }));
   expect(screen.getAllByText(/import/i)).toHaveLength(1);
   await userEvent.click(screen.getByRole('button', { name: 'Household' }));
-  expect(screen.queryByText(/import/i)).toBeNull();
+  expect(tabs.getByRole('link', { name: 'Import' })).toHaveAttribute('aria-disabled', 'true');
+  expect(tabs.getByRole('button', { name: 'Checklist' })).toBeDisabled();
 });
 
 test('the demo has no upload link in personal views', async () => {
@@ -141,4 +143,17 @@ test('the browser demo still redirects unsupported import URLs to Home', async (
   ] }], { initialEntries: ['/import'] });
   render(<RouterProvider router={router} />);
   expect(await screen.findByText('Monthly view')).toBeInTheDocument();
+});
+
+test("all five navigation styles are selectable and persist locally", async () => {
+  const router = createMemoryRouter([{ element: <AppLayout />, children: [{ path: "/", element: <p>Monthly view</p> }] }]);
+  render(<RouterProvider router={router} />);
+  await userEvent.click(screen.getByRole("button", { name: "Open navigation" }));
+  expect(screen.getByRole("navigation", { name: "Main navigation" })).toHaveAttribute("data-style", "Stacked");
+  for (const style of ["Stacked", "Outline", "Pills", "Segmented", "Underline"]) {
+    await userEvent.selectOptions(screen.getByLabelText("Tab style"), style);
+    expect(screen.getByRole("navigation", { name: "Main navigation" })).toHaveAttribute("data-style", style);
+    expect(localStorage.getItem("hf-tab-style")).toBe(style);
+  }
+  localStorage.removeItem("hf-tab-style");
 });

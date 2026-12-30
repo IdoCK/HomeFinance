@@ -1,4 +1,5 @@
-import { useChartMotion } from './chart-motion';
+import { ChartBaseline } from '@/components/charts/chart-baseline';
+import { chartMotion } from './chart-motion';
 import {
   CartesianGrid,
   Line,
@@ -51,7 +52,6 @@ export function LineChart({
   partial?: boolean[];
   refLines?: { value: number; label?: string; color?: string }[];
 }) {
-  const chartMotion = useChartMotion();
   if (series.length === 0 || labels.length === 0) {
     return <div style={{ fontSize: 12, color: "var(--fl-muted)" }}>No spending in range.</div>;
   }
@@ -66,6 +66,7 @@ export function LineChart({
       <div style={{ position: "relative" }}>
         <ResponsiveContainer width="100%" height={height}>
           <RLineChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} accessibilityLayer>
+            <ChartBaseline />
             <CartesianGrid vertical={false} stroke="var(--fl-line)" strokeOpacity={0.5} />
             <XAxis
               dataKey="x"

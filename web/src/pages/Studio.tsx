@@ -1,6 +1,6 @@
 import { PersonaName } from "@/components/period-motion";
-import { useEffect, useMemo, useState } from "react";
-import { getOverview, getNetWorth, getCategoryTrend, type Overview, type NetWorthData, type CategoryTrend } from "@/lib/api";
+import { useEffect, useState } from "react";
+import { getOverview, getNetWorth, getCategoryTrend } from "@/lib/api";
 import { usePersona } from "@/lib/persona";
 import { useCurrency } from "@/lib/currency";
 import { pillStyle as pill } from "@/lib/ui";
@@ -8,7 +8,7 @@ import { Pill } from "@/components/ui/pill";
 import { ChartRenderer } from "@/components/charts/chart-renderer";
 import {
   METRICS, METRIC_ORDER, WINDOW_OPTIONS, defaultKind, summarize,
-  type ChartKind, type ChartMetric, type ChartSpec,
+  type ChartKind, type ChartMetric, type ChartSpec, type ChartSources,
 } from "@/lib/chart-spec";
 import { addChart, loadCharts, moveChart, newId, removeChart } from "@/lib/chart-store";
 
@@ -22,25 +22,33 @@ export default function Studio() {
   const month = String(today.getFullYear()) + "-" + String(today.getMonth() + 1).padStart(2, "0");
 
   // Sources — loaded once, shared by the live preview and every saved chart.
-  const [overview, setOverview] = useState<Overview | null>(null);
-  const [networth, setNetworth] = useState<NetWorthData | null>(null);
-  const [categoryTrend, setCategoryTrend] = useState<CategoryTrend | null>(null);
+  const scope = JSON.stringify([personId, currency, month]);
+  const [loaded, setLoaded] = useState<{scope: string; sources: ChartSources; failed: boolean}>();
+  const current = loaded?.scope === scope ? loaded : undefined;
+  const sources = current?.sources ?? { overview: null, networth: null, categoryTrend: null };
+  const loadFailed = current?.failed;
 
   useEffect(() => {
     let alive = true;
-    setOverview(null);
-    setNetworth(null);
-    setCategoryTrend(null);
-    getOverview({ personId, display: currency, month }).then((d) => {
-      // The overview endpoint falls back to the last complete month if this one is empty.
-      if (alive) setOverview(d.month === month ? d : { ...d, by_category: {} });
-    }).catch(() => alive && setOverview(null));
-    getNetWorth({ personId, display: currency }).then((d) => alive && setNetworth(d)).catch(() => alive && setNetworth(null));
-    getCategoryTrend({ personId, display: currency }).then((d) => alive && setCategoryTrend(d)).catch(() => alive && setCategoryTrend(null));
+    const params = { personId, display: currency };
+    void Promise.allSettled([
+      getOverview({ ...params, month }), getNetWorth(params), getCategoryTrend(params),
+    ]).then(([summary, worth, trend]) => {
+      if (!alive) return;
+      const overview = summary.status === 'fulfilled' ? summary.value : null;
+      setLoaded({
+        scope,
+        failed: [summary, worth, trend].some(r => r.status === 'rejected'),
+        sources: {
+          // An empty month may fall back to an earlier overview. Never show its category mix.
+          overview: overview && overview.month !== month ? { ...overview, by_category: {} } : overview,
+          networth: worth.status === 'fulfilled' ? worth.value : null,
+          categoryTrend: trend.status === 'fulfilled' ? trend.value : null,
+        },
+      });
+    });
     return () => { alive = false; };
-  }, [personId, currency, month]);
-
-  const sources = useMemo(() => ({ overview, networth, categoryTrend }), [overview, networth, categoryTrend]);
+  }, [personId, currency, month, scope]);
 
   // Draft spec being built.
   const [metric, setMetric] = useState<ChartMetric>("net");
@@ -72,6 +80,7 @@ export default function Studio() {
         <h1 style={{ fontSize: 24, fontWeight: 800, letterSpacing: "-0.03em", margin: 0 }}>Studio · <PersonaName>{label}</PersonaName></h1>
         <span style={{ color: "var(--fl-muted)", fontSize: 13 }}>build a chart, then pin it to your board</span>
       </header>
+      {loadFailed && <p role="alert">Some chart data could not be loaded. Refresh to try again.</p>}
 
       {/* Builder */}
       <section className="frosted-card" style={{ padding: 18, display: "grid", gap: 16 }}>
@@ -111,7 +120,7 @@ export default function Studio() {
             <Field label="Time range">
               <div role="group" aria-label="Time range" style={{ display: "flex", flexWrap: "wrap", gap: 6, opacity: def.windowed ? 1 : 0.4, pointerEvents: def.windowed ? "auto" : "none" }}>
                 {WINDOW_OPTIONS.map((m) => (
-                  <Pill key={m} active={months === m} onClick={() => setMonths(m)}>{m} mo</Pill>
+                  <Pill key={m} disabled={!def.windowed} active={months === m} onClick={() => setMonths(m)}>{m} mo</Pill>
                 ))}
               </div>
               {!def.windowed && <span style={{ fontSize: 11.5, color: "var(--fl-muted)" }}>This measure is a single-month snapshot.</span>}

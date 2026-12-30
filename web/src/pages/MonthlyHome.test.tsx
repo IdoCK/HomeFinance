@@ -222,7 +222,11 @@ test('customize a dashboard, cancel, save the pie preference, and restore defaul
     await click('Edit dashboard');
     await click('Remove Category trends');
     await click('Add chart');
-    await click('Move Spending up');
+    const handle = screen.getByRole('button',{name:'Reorder Spending'});
+    expect(handle.querySelector('.dash-graph')).toBeInTheDocument();
+    handle.focus();
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(handle).toHaveFocus();
     await click('Save dashboard');
     await waitFor(()=>expect(screen.queryByText('Category trends')).toBeNull());
     const body=JSON.parse(put.mock.calls[1][1].body);

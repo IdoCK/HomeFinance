@@ -92,6 +92,7 @@ export default function MonthlyHome() {
   const sourceResults = pull.data as { results?: { source_id: number; name: string; status: string; message: string }[]; running?: boolean } | undefined;
   const connected = (sourceResults?.results ?? []).filter(source => source.status !== 'manual');
   const failedSources = connected.filter(source => source.status !== 'ready');
+  const remaining = data && new Date(Number(data.month.slice(0,4)), Number(data.month.slice(5)), 0).getDate() - Number(data.as_of.slice(-2));
   const selectedMonth = month ?? data?.month;
   const chooseMonth = (next: string) => {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(next) || next === selectedMonth) return;
@@ -124,7 +125,7 @@ export default function MonthlyHome() {
           {personId == null && names && <span className="ls-names">{names.you} &amp; {names.spouse}</span>}
           <span>{currency}</span>
           <span>{query.isPlaceholderData ? 'Updating…' : data && data.month === data.current_month
-            ? (new Date(Number(data.month.slice(0,4)), Number(data.month.slice(5)), 0).getDate() - Number(data.as_of.slice(-2))) + ' days left'
+            ? remaining === 1 ? '1 day left' : remaining + ' days left'
             : data && data.month < data.current_month ? 'Past month' : ''}</span>
         </p>
       </div>

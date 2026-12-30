@@ -1,12 +1,12 @@
-import { PersonaName, holdingPersonaLayout } from "@/components/period-motion";
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { PersonaName } from "@/components/period-motion";
+import { useEffect, useState, type CSSProperties } from "react";
 import { pillStyle as pill } from "@/lib/ui";
 import {
   getEvents, createEvent, deleteEvent, getEventTransactions, setEventTags,
   getTransactions, type FinanceEvent, type Transaction,
 } from "@/lib/api";
 import { usePersona } from "@/lib/persona";
-import { useCurrency } from "@/lib/currency";
+import { useCurrency, type Currency } from "@/lib/currency";
 import { Money, formatMoney } from "@/components/money";
 import { Loading } from "@/components/loading";
 import { FinancialUnavailable } from "@/components/financial-unavailable";
@@ -45,29 +45,30 @@ function membershipLabel(e: FinanceEvent): string | null {
 export default function Events() {
   const { personId, label } = usePersona();
   const { currency } = useCurrency();
-  const scope = `${personId ?? 'household'}:${currency}`;
+  return <ScopedEvents key={`${personId ?? "household"}:${currency}`} personId={personId} label={label} currency={currency} />;
+}
+
+function ScopedEvents({ personId, label, currency }: { personId?: number; label: string; currency: Currency }) {
   type EventRow = FinanceEvent & { rate_stale?: boolean; counted_txn_count?: number };
-  const [result, setResult] = useState<{ scope: string; events: EventRow[]; error: boolean } | null>(null);
-  const events = result && (result.scope === scope || holdingPersonaLayout()) ? result.events : [];
-  const error = result?.scope === scope && result.error;
-  const loading = !result || (result.scope !== scope && !holdingPersonaLayout());
-  const request = useRef(0);
+  const [result, setResult] = useState<EventRow[] | "loading" | "error">("loading");
+  const events = Array.isArray(result) ? result : [];
+  const [revision, setRevision] = useState(0);
   const [name, setName] = useState("");
   const [kind, setKind] = useState("tagged");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [dow, setDow] = useState<number[]>([]);
   const [editing, setEditing] = useState<number | null>(null);
-  const [txns, setTxns] = useState<Transaction[]>([]);
-  const [selected, setSelected] = useState<Set<number>>(new Set());
-
-  const load = useCallback(
-    () => { const version = ++request.current; return getEvents({ personId, display: currency })
-      .then(events => { if (request.current === version) setResult({ scope, events, error: false }); })
-      .catch(() => { if (request.current === version) setResult({ scope, events: [], error: true }); }); },
-    [personId, currency, scope],
-  );
-  useEffect(() => { load(); return () => { request.current += 1; }; }, [load]);
+  const [saving, setSaving] = useState(false);
+  const load = () => setRevision(value => value + 1);
+  useEffect(() => {
+    let active = true;
+    getEvents({ personId, display: currency }).then(
+      data => { if (active) setResult(data); },
+      () => { if (active) setResult("error"); },
+    );
+    return () => { active = false; };
+  }, [personId, currency, revision]);
 
   const toggleDow = (d: number) =>
     setDow((cur) => (cur.includes(d) ? cur.filter((x) => x !== d) : [...cur, d]));
@@ -83,18 +84,6 @@ export default function Events() {
     });
   };
   const remove = (id: number) => deleteEvent(id).then(() => { if (editing === id) setEditing(null); load(); });
-
-  const openEditor = async (id: number) => {
-    setEditing(id);
-    const [all, tagged] = await Promise.all([getTransactions({ personId, display: currency }), getEventTransactions(id)]);
-    setTxns(all);
-    setSelected(new Set(tagged));
-  };
-  const toggle = (id: number) =>
-    setSelected((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
-  const saveMembers = async () => {
-    if (editing != null) { await setEventTags(editing, [...selected]); setEditing(null); load(); }
-  };
 
   return (
     <div style={{ display: "grid", gap: 16, maxWidth: 820 }}>
@@ -126,9 +115,9 @@ export default function Events() {
         <button onClick={add} style={{ ...pill, fontWeight: 700, color: "var(--persona-solid)" }}>Add event</button>
       </section>
 
-      {error && <FinancialUnavailable retry={load} />}
-      {loading && <Loading rows={2} />}
-      {events.length === 0 && !error && !loading && (
+      {result === "error" && <FinancialUnavailable retry={() => { setResult("loading"); load(); }} />}
+      {result === "loading" && <Loading rows={2} />}
+      {Array.isArray(result) && events.length === 0 && (
         <section className="frosted-card" style={{ padding: 32, textAlign: "center", color: "var(--fl-muted)" }}>
           No events yet. Create one, then tag the transactions that belong to it.
         </section>
@@ -150,11 +139,11 @@ export default function Events() {
                 {e.counted_txn_count != null && <small style={{ display: 'block' }}>{e.counted_txn_count} counted in this scope · posted, included rows only</small>}
               </span>
               <span style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
-                <button onClick={() => openEditor(e.id)} aria-label={`Tag transactions for ${e.name}`}
+                <button disabled={saving || editing === e.id} onClick={() => setEditing(e.id)} aria-label={`Tag transactions for ${e.name}`}
                   style={{ ...pill, fontWeight: 700, color: "var(--persona-solid)" }}>
                   Tag transactions
                 </button>
-                <button onClick={() => remove(e.id)} aria-label={`Delete ${e.name}`}
+                <button disabled={saving} onClick={() => remove(e.id)} aria-label={`Delete ${e.name}`}
                   style={{ border: "none", background: "none", color: "var(--fl-muted)", cursor: "pointer", fontSize: 16, lineHeight: 1 }}>✕</button>
               </span>
             </div>
@@ -162,26 +151,82 @@ export default function Events() {
             {e.rate_stale && <p role="status" style={{ margin: 0, fontSize: 12, lineHeight: 1.8 }}>Exchange rates are missing for this total. Tagged membership is retained. <a href="/settings">Review exchange rates</a>.</p>}
 
             {editing === e.id && (
-              <div style={{ display: "grid", gap: 6, borderTop: "1px solid var(--fl-line)", paddingTop: 12 }}>
-                {txns.length === 0 && <div style={{ color: "var(--fl-muted)", fontSize: 13 }}>No transactions to tag yet.</div>}
-                <div style={{ maxHeight: 280, overflowY: "auto", display: "grid", gap: 4 }}>
-                  {txns.map((t) => (
-                    <label key={t.id} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13, padding: "2px 0" }}>
-                      <input type="checkbox" checked={selected.has(t.id)} aria-label={`Tag ${t.description}`} onChange={() => toggle(t.id)} />
-                      <span style={{ color: "var(--fl-muted)", fontVariantNumeric: "tabular-nums", minWidth: 86 }}>{t.date}</span>
-                      <span style={{ flex: 1 }}>{t.description}</span>
-                      <span style={{ fontVariantNumeric: "tabular-nums" }}>{t.amount == null ? 'Not available' : formatMoney(t.amount)}</span>
-                    </label>
-                  ))}
-                </div>
-                <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
-                  <button onClick={saveMembers} style={{ ...pill, fontWeight: 700, color: "var(--persona-solid)" }}>Save members</button>
-                  <button onClick={() => setEditing(null)} style={{ ...pill, color: "var(--fl-muted)" }}>Cancel</button>
-                </div>
-              </div>
+              <MemberEditor eventId={e.id} personId={personId} currency={currency}
+                saving={saving} setSaving={setSaving} onCancel={() => setEditing(null)}
+                onSaved={() => { setEditing(null); load(); }} />
             )}
           </section>
         ))}
+      </div>
+    </div>
+  );
+}
+
+function MemberEditor({ eventId, personId, currency, saving, setSaving, onCancel, onSaved }: {
+  eventId: number; personId?: number; currency: Currency;
+  saving: boolean; setSaving: (value: boolean) => void; onCancel: () => void; onSaved: () => void;
+}) {
+  const [txns, setTxns] = useState<Transaction[] | null>(null);
+  const [selected, setSelected] = useState(new Set<number>());
+  const [attempt, setAttempt] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([getTransactions({ personId, display: currency }), getEventTransactions(eventId)]).then(
+      ([all, tagged]) => {
+        if (!active) return;
+        // Saving replaces all tags, including those outside the visible profile.
+        setSelected(new Set(tagged));
+        setTxns(all);
+      },
+      () => { if (active) setFailed(true); },
+    );
+    return () => { active = false; };
+  }, [eventId, personId, currency, attempt]);
+
+  const toggle = (id: number) => {
+    const next = new Set(selected);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setSelected(next);
+  };
+  const saveMembers = async () => {
+    if (!txns || saving) return;
+    setSaving(true);
+    setSaveFailed(false);
+    try {
+      const response = await setEventTags(eventId, [...selected]);
+      if (response.ok) onSaved();
+      else setSaveFailed(true);
+    } catch {
+      setSaveFailed(true);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div style={{ display: "grid", gap: 6, borderTop: "1px solid var(--fl-line)", paddingTop: 12 }}>
+      {failed ? <div role="alert">Could not load event members. <button style={pill}
+        onClick={() => { setFailed(false); setAttempt(value => value + 1); }}>Try again</button></div>
+        : !txns ? <div role="status">Loading event members…</div>
+        : !txns.length && <div>No transactions to tag yet.</div>}
+      <div style={{ maxHeight: 280, overflowY: "auto", display: "grid", gap: 4 }}>
+        {txns?.map((t) => (
+          <label key={t.id} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13, padding: "2px 0" }}>
+            <input type="checkbox" disabled={saving} checked={selected.has(t.id)} aria-label={`Tag ${t.description}`} onChange={() => toggle(t.id)} />
+            <span style={{ color: "var(--fl-muted)", fontVariantNumeric: "tabular-nums", minWidth: 86 }}>{t.date}</span>
+            <span style={{ flex: 1 }}>{t.description}</span>
+            <span style={{ fontVariantNumeric: "tabular-nums" }}>{t.amount == null ? 'Not available' : formatMoney(t.amount)}</span>
+          </label>
+        ))}
+      </div>
+      {saveFailed && <div role="alert">Could not save members. Your selections are still here.</div>}
+      <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
+        <button disabled={!txns || saving} onClick={saveMembers} style={{ ...pill, fontWeight: 700, color: "var(--persona-solid)" }}>Save members</button>
+        <button disabled={saving} onClick={onCancel} style={{ ...pill, color: "var(--fl-muted)" }}>Cancel</button>
       </div>
     </div>
   );

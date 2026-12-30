@@ -159,11 +159,6 @@ export function resolveChart(spec: ChartSpec, sources: ChartSources): ResolvedCh
         .map(([name, value]) => ({ name, value }))
         .filter((d) => d.value > 0)
         .sort((a, b) => b.value - a.value);
-      if (items.length > MAX_CATEGORY_SERIES) {
-        const rest = items.splice(MAX_CATEGORY_SERIES - 1);
-        const name = items.some(item => item.name === "Other") ? "Remaining categories" : "Other";
-        items.push({ name, value: rest.reduce((sum, item) => sum + item.value, 0) });
-      }
       return { shape: "category", items, empty: items.length === 0 };
     }
   }

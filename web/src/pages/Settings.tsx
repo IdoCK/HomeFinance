@@ -5,7 +5,7 @@ import {
   getCategories, upsertCategory, deleteCategory,
   getVendors, upsertVendor, deleteVendor,
   getDisplayRate, setDisplayRate, refreshDisplayRate, getUntrackedCount,
-  type Person, type Category, type Vendor, type DisplayRate,
+  type Person, type DisplayRate,
 } from "@/lib/api";
 import { usePersona } from "@/lib/persona";
 import { useCurrency, type Currency } from "@/lib/currency";
@@ -16,62 +16,158 @@ const h2: CSSProperties = { fontSize: 12, textTransform: "uppercase", letterSpac
 
 type Rule = { id: number; name: string; keywords: string; parent?: string | null };
 
-function RuleSection({ kind, items, onSave, onAdd, onRemove, onSaveParent }: {
-  kind: "category" | "vendor";
-  items: Rule[];
-  onSave: (r: Rule, keywords: string) => void;
-  onAdd: (name: string, keywords: string) => void;
-  onRemove: (r: Rule) => void;
-  onSaveParent?: (r: Rule, parent: string) => void;
+type RuleKind = "category" | "vendor";
+
+function useWrite() {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const run = async (action: () => Promise<void>, failure: string) => {
+    if (pending) return;
+    setPending(true);
+    setError("");
+    try {
+      await action();
+    } catch {
+      setError(failure);
+    } finally {
+      setPending(false);
+    }
+  };
+  return { pending, error, setError, run };
+}
+
+function WriteError({ message, retry }: { message: string; retry?: () => void }) {
+  if (!message) return null;
+  return <span role="alert" className="calm-error">{message}{" "}
+    {retry && <button type="button" className="calm-button secondary" onClick={retry}>Retry</button>}
+  </span>;
+}
+
+function PersonName({ person, onSaved }: { person: Person; onSaved: (saved: Person) => void }) {
+  const [draft, setDraft] = useState(person.name);
+  const write = useWrite();
+  const save = () => {
+    const name = draft.trim();
+    if (!name) return write.setError("Enter a name.");
+    if (name === person.name) return setDraft(name);
+    write.run(async () => {
+      const saved = await renamePerson(person.id, name);
+      setDraft(saved.name);
+      onSaved(saved);
+    }, "Could not save the name for " + person.name + ".");
+  };
+  return <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+    <input value={draft} readOnly={write.pending} aria-label={`Name for person ${person.id}`}
+      onChange={event => { setDraft(event.target.value); write.setError(""); }}
+      onBlur={save} style={{ ...pill, width: 220 }} />
+    <WriteError message={write.error} retry={draft.trim() ? save : undefined} />
+  </div>;
+}
+
+function RuleRow({ kind, item, personId, onSaved, onRemoved }: {
+  kind: RuleKind; item: Rule; personId: number;
+  onSaved: (item: Rule) => void; onRemoved: () => void;
 }) {
+  const [draft, setDraft] = useState<Partial<Pick<Rule, "keywords" | "parent">>>({});
+  const [removing, setRemoving] = useState(false);
+  const write = useWrite();
+  const keywords = draft.keywords ?? item.keywords;
+  const parent = draft.parent ?? item.parent ?? "";
+  const save = () => {
+    if (removing) return;
+    const changedParent = parent !== (item.parent ?? "");
+    if (!changedParent && keywords === item.keywords) return setDraft({});
+    write.run(async () => {
+      const body = { personId, name: item.name, keywords };
+      const response = kind === "category"
+        ? await upsertCategory(changedParent ? { ...body, parent } : body)
+        : await upsertVendor(body);
+      if (!response.ok) throw new Error();
+      onSaved({ ...item, keywords, parent });
+      setDraft({});
+    }, "Could not save changes to " + item.name + ".");
+  };
+  const remove = () => write.run(async () => {
+    const response = await (kind === "category" ? deleteCategory : deleteVendor)(item.id);
+    if (!response.ok) throw new Error();
+    onRemoved();
+  }, "Could not remove " + item.name + ".");
+
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+      <span style={{ fontWeight: 700, minWidth: 120 }}>{item.name}</span>
+      <input value={keywords} readOnly={write.pending || removing}
+        aria-label={"Keywords for " + kind + " " + item.name}
+        onChange={event => { setDraft({ ...draft, keywords: event.target.value }); write.setError(""); }}
+        onBlur={save} placeholder="comma-separated keywords" style={{ ...pill, flex: 1, minWidth: 160 }} />
+      {kind === "category" && (
+        <input value={parent} readOnly={write.pending || removing}
+          aria-label={"Parent group for category " + item.name}
+          onChange={event => { setDraft({ ...draft, parent: event.target.value }); write.setError(""); }}
+          onBlur={save} placeholder="parent group" style={{ ...pill, width: 130 }} />
+      )}
+      {removing ? <div role="group" className="calm-actions">
+        <span>Remove {item.name} for everyone?</span>
+        <button disabled={write.pending} className="calm-button secondary" onClick={() => { setRemoving(false); write.setError(""); }}>Cancel</button>
+        <button disabled={write.pending} className="calm-button" onClick={remove}>Confirm removal</button>
+      </div> : <button disabled={write.pending} className="budget-edit" onClick={() => { write.setError(""); setRemoving(true); }}
+        aria-label={"Remove " + kind + " " + item.name}>Remove</button>}
+      <WriteError message={write.error} retry={removing ? undefined : save} />
+    </div>
+  );
+}
+
+function RuleSection({ kind, personId }: { kind: RuleKind; personId: number | null }) {
   const [name, setName] = useState("");
   const [keywords, setKeywords] = useState("");
-  const [removing,setRemoving] = useState<number>();
+  const [items, setItems] = useState<Rule[]>([]);
+  const [loadError, setLoadError] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const write = useWrite();
+  useEffect(() => {
+    if (personId == null) return;
+    let active = true;
+    const read = kind === "category" ? getCategories : getVendors;
+    read(personId).then(
+      rows => { if (active) { setItems(rows); setLoadError(false); } },
+      () => { if (active) setLoadError(true); },
+    );
+    return () => { active = false; };
+  }, [kind, personId, revision]);
   const Title = kind === "category" ? "Categories" : "Vendor groups";
   const namePh = kind === "category" ? "New category name" : "New vendor name";
   const kwPh = kind === "category" ? "Category keywords" : "Vendor keywords";
   const addLabel = kind === "category" ? "Add category" : "Add vendor";
 
   const add = () => {
-    if (name.trim()) { onAdd(name.trim(), keywords); setName(""); setKeywords(""); }
+    if (!name.trim() || personId == null) return;
+    write.run(async () => {
+      const upsert = kind === "category" ? upsertCategory : upsertVendor;
+      const response = await upsert({ personId, name: name.trim(), keywords });
+      if (!response.ok) throw new Error();
+      setName("");
+      setKeywords("");
+      setRevision(value => value + 1);
+    }, "Could not save " + name.trim() + ". Try adding it again.");
   };
 
   return (
     <section className="frosted-card" style={{ padding: 20, display: "grid", gap: 10 }}>
       <h2 style={h2}>{Title}</h2>
       <p style={{ margin: 0, fontSize: 12, color: "var(--fl-muted)" }}>Shared across everyone</p>
-      {items.length === 0 && <div style={{ color: "var(--fl-muted)", fontSize: 13 }}>None yet.</div>}
-      {items.map((r) => (
-        <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <span style={{ fontWeight: 700, minWidth: 120 }}>{r.name}</span>
-          <input
-            defaultValue={r.keywords}
-            aria-label={`Keywords for ${kind} ${r.name}`}
-            onBlur={(e) => onSave(r, e.target.value)}
-            placeholder="comma-separated keywords"
-            style={{ ...pill, flex: 1, minWidth: 160 }}
-          />
-          {kind === "category" && onSaveParent && (
-            <input
-              defaultValue={r.parent ?? ""}
-              aria-label={`Parent group for category ${r.name}`}
-              onBlur={(e) => onSaveParent(r, e.target.value)}
-              placeholder="parent group"
-              style={{ ...pill, width: 130 }}
-            />
-          )}
-          {removing === r.id ? <div role="group" className="calm-actions">
-            <span>Remove {r.name} for everyone?</span>
-            <button className="calm-button secondary" onClick={()=>setRemoving(undefined)}>Cancel</button>
-            <button className="calm-button" onClick={()=>{setRemoving(undefined);onRemove(r);}}>Confirm removal</button>
-          </div> : <button className="budget-edit" onClick={() => setRemoving(r.id)} aria-label={`Remove ${kind} ${r.name}`}>Remove</button>}
-        </div>
+      {loadError ? <WriteError message={"Could not load " + Title.toLowerCase() + "."} retry={() => setRevision(value => value + 1)} />
+        : items.length === 0 && <div style={{ color: "var(--fl-muted)", fontSize: 13 }}>None yet.</div>}
+      {personId != null && items.map(item => (
+        <RuleRow key={item.id} kind={kind} item={item} personId={personId}
+          onSaved={saved => setItems(rows => rows.map(row => row.id === saved.id ? saved : row))}
+          onRemoved={() => setItems(rows => rows.filter(row => row.id !== item.id))} />
       ))}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", borderTop: "1px solid var(--fl-line)", paddingTop: 10 }}>
-        <label className="finance-rule-field"><span>{kind === 'category' ? 'Category name' : 'Vendor group name'}</span><input placeholder={namePh} value={name} onChange={(e) => setName(e.target.value)} style={{ ...pill, width: '100%' }} /></label>
-        <label className="finance-rule-field finance-rule-keywords"><span>{kwPh}</span><input placeholder={kwPh} value={keywords} onChange={(e) => setKeywords(e.target.value)} style={{ ...pill, width: '100%' }} /></label>
-        <button onClick={add} style={{ ...pill, fontWeight: 700, color: "var(--brand-accent)", alignSelf: 'end' }}>{addLabel}</button>
+        <label className="finance-rule-field"><span>{kind === 'category' ? 'Category name' : 'Vendor group name'}</span><input placeholder={namePh} value={name} readOnly={write.pending} onChange={(e) => { setName(e.target.value); write.setError(""); }} style={{ ...pill, width: '100%' }} /></label>
+        <label className="finance-rule-field finance-rule-keywords"><span>{kwPh}</span><input placeholder={kwPh} value={keywords} readOnly={write.pending} onChange={(e) => { setKeywords(e.target.value); write.setError(""); }} style={{ ...pill, width: '100%' }} /></label>
+        <button disabled={personId == null || write.pending || !name.trim()} onClick={add} style={{ ...pill, fontWeight: 700, color: "var(--brand-accent)", alignSelf: 'end' }}>{addLabel}</button>
       </div>
+      <WriteError message={write.error} />
     </section>
   );
 }
@@ -81,27 +177,48 @@ export default function Settings({ beforeSections }: { beforeSections?: ReactNod
   const { personId: activePersonId } = usePersona();
   const { currency, setCurrency } = useCurrency();
   const [people, setPeople] = useState<Person[]>([]);
-  const [selected, setSelected] = useState<number | null>(activePersonId ?? null);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [vendors, setVendors] = useState<Vendor[]>([]);
-  const [rate, setRate] = useState<DisplayRate | null>(null);
-  const [fxMsg, setFxMsg] = useState<string | null>(null);
+  const selected = activePersonId ?? people[0]?.id ?? null;
+  const [rate, setRate] = useState<DisplayRate | null>();
+  const [rateDraft, setRateDraft] = useState<string | null>(null);
+  const [fxMsg, setFxMsg] = useState("");
   const [refreshing, setRefreshing] = useState(false);
-  const loadRate = useCallback(() => getDisplayRate("ILS").then(setRate).catch(() => setRate(null)), []);
-  useEffect(() => { loadRate(); }, [loadRate]);
+  const rateWrite = useWrite();
+  useEffect(() => {
+    let active = true;
+    getDisplayRate("ILS").then(
+      value => { if (active) setRate(value); },
+      () => { if (active) setRate(null); },
+    );
+    return () => { active = false; };
+  }, []);
 
-  const saveRate = (v: number) => {
-    if (Number.isFinite(v) && v > 0 && v !== rate?.rate) {
-      setDisplayRate("ILS", v).then(() => { setFxMsg(null); loadRate(); }).catch(() => {});
-    }
+  const saveRate = () => {
+    if (rateDraft == null) return;
+    const value = Number(rateDraft);
+    if (!Number.isFinite(value) || value <= 0) return rateWrite.setError("Enter an exchange rate greater than zero.");
+    if (value === rate?.rate) return setRateDraft(null);
+    rateWrite.run(async () => {
+      const saved = await setDisplayRate("ILS", value);
+      if (!saved.ok) throw new Error();
+      setRate({ base: "USD", quote: "ILS", rate: saved.rate, source: "manual" });
+      setRateDraft(null);
+      setFxMsg("");
+    }, "Could not confirm the exchange rate change.");
   };
-  const refreshRate = () => {
+  const refreshRate = async () => {
     setRefreshing(true);
-    setFxMsg(null);
-    refreshDisplayRate("ILS")
-      .then((r) => setFxMsg(r.ok ? "Updated from the internet." : "Couldn't reach the rate service — set the rate manually below."))
-      .catch(() => setFxMsg("Refresh failed — set the rate manually below."))
-      .finally(() => { setRefreshing(false); loadRate(); });
+    setFxMsg("");
+    try {
+      const result = await refreshDisplayRate("ILS");
+      if (!result.ok || result.rate == null) throw new Error();
+      const updated = await getDisplayRate("ILS").catch(() => null);
+      setRate(updated ?? { base: "USD", quote: "ILS", rate: result.rate, source: "online" });
+      setFxMsg("Updated from the internet.");
+    } catch {
+      setFxMsg("Refresh failed. Enter the rate manually.");
+    } finally {
+      setRefreshing(false);
+    }
   };
   // Legacy rows imported before file-tracking can't be tied to a statement and
   // may hide whole-file duplicates — surface the count as an audit banner.
@@ -114,22 +231,6 @@ export default function Settings({ beforeSections }: { beforeSections?: ReactNod
   const loadPeople = useCallback(() => getPeople().then(setPeople).catch(() => setPeople([])), []);
   useEffect(() => { loadPeople(); }, [loadPeople]);
 
-
-  useEffect(() => {
-    if (selected == null && people.length > 0) setSelected(people[0].id);
-  }, [people, selected]);
-
-  const loadRules = useCallback(() => {
-    if (selected == null) return;
-    getCategories(selected).then(setCategories).catch(() => setCategories([]));
-    getVendors(selected).then(setVendors).catch(() => setVendors([]));
-  }, [selected]);
-  useEffect(() => { loadRules(); }, [loadRules]);
-
-  const rename = (p: Person, value: string) => {
-    const name = value.trim();
-    if (name && name !== p.name) renamePerson(p.id, name).then(loadPeople);
-  };
 
   return (
     <div className="finance-settings" style={{ display: "grid", gap: 16 }}>
@@ -149,15 +250,9 @@ export default function Settings({ beforeSections }: { beforeSections?: ReactNod
       <div className="settings-group" hidden={!!beforeSections && group!=='People'}>
       <section className="frosted-card" style={{ padding: 20, display: "grid", gap: 10 }}>
         <h2 style={h2}>People</h2>
-        {people.map((p) => (
-          <div key={p.id} style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <input
-              defaultValue={p.name}
-              aria-label={`Name for person ${p.id}`}
-              onBlur={(e) => rename(p, e.target.value)}
-              style={{ ...pill, width: 220 }}
-            />
-          </div>
+        {people.map(person => (
+          <PersonName key={person.id} person={person}
+            onSaved={saved => setPeople(rows => rows.map(row => row.id === saved.id ? saved : row))} />
         ))}
       </section>
 
@@ -181,21 +276,29 @@ export default function Settings({ beforeSections }: { beforeSections?: ReactNod
             step="0.01"
             min="0"
             aria-label="US dollar to shekel exchange rate"
-            key={rate?.rate ?? "none"}
-            defaultValue={rate?.rate ?? ""}
+            value={rateDraft ?? rate?.rate ?? ""}
+            readOnly={rate === undefined || rateWrite.pending || refreshing}
             placeholder="3.70"
-            onBlur={(e) => saveRate(Number(e.target.value))}
+            onChange={event => { setRateDraft(event.target.value); rateWrite.setError(""); setFxMsg(""); }}
+            onBlur={saveRate}
             style={{ ...pill, width: 90, textAlign: "right" }}
           />
           <span style={{ fontSize: 13 }}>₪</span>
-          <button onClick={refreshRate} disabled={refreshing} style={{ ...pill, fontWeight: 600, opacity: refreshing ? 0.6 : 1 }}>
+          <button onClick={refreshRate} disabled={rate === undefined || refreshing || rateWrite.pending || rateDraft != null} style={{ ...pill, fontWeight: 600, opacity: refreshing ? 0.6 : 1 }}>
             {refreshing ? "Refreshing…" : "Refresh from internet"}
           </button>
         </div>
+        {rateWrite.error && <div className="calm-actions">
+          <WriteError message={rateWrite.error} retry={Number(rateDraft) > 0 ? saveRate : undefined} />
+          <button type="button" className="calm-button secondary" onClick={() => { setRateDraft(null); rateWrite.setError(""); }}>
+            Discard change
+          </button>
+        </div>}
         <div style={{ fontSize: 12, color: "var(--fl-muted)" }}>
-          {rate?.rate != null
-            ? `Every figure converts at this rate when ₪ is selected · source: ${rate.source ?? "—"}`
-            : "No rate set — enter one so the ₪ view converts."}
+          {rate === undefined ? "Loading exchange rate…"
+            : rate === null ? "Could not load the saved exchange rate."
+            : rate.rate == null ? "Enter a rate to convert amounts to ₪."
+            : `Last confirmed rate · $1 = ₪${rate.rate} · ${rate.source ?? 'Unknown source'}`}
           {fxMsg ? ` · ${fxMsg}` : ""}
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", borderTop: "1px solid var(--fl-line)", paddingTop: 12 }}>
@@ -216,24 +319,10 @@ export default function Settings({ beforeSections }: { beforeSections?: ReactNod
 
       </div>
       <div className="settings-group" hidden={!!beforeSections && group!=='Categories'}>
-      <RuleSection
-        kind="category"
-        items={categories}
-        onSave={(r, keywords) => { if (selected != null && keywords !== r.keywords) upsertCategory({ personId: selected, name: r.name, keywords }).then(loadRules); }}
-        onAdd={(name, keywords) => { if (selected != null) upsertCategory({ personId: selected, name, keywords }).then(loadRules); }}
-        onRemove={(r) => deleteCategory(r.id).then(loadRules)}
-        onSaveParent={(r, parent) => { if (selected != null && parent !== (r.parent ?? "")) upsertCategory({ personId: selected, name: r.name, keywords: r.keywords ?? "", parent }).then(loadRules); }}
-      />
-
+      <RuleSection kind="category" personId={selected} />
       </div>
       <div className="settings-group" hidden={!!beforeSections && group!=='Vendor groups'}>
-      <RuleSection
-        kind="vendor"
-        items={vendors}
-        onSave={(r, keywords) => { if (selected != null && keywords !== r.keywords) upsertVendor({ personId: selected, name: r.name, keywords }).then(loadRules); }}
-        onAdd={(name, keywords) => { if (selected != null) upsertVendor({ personId: selected, name, keywords }).then(loadRules); }}
-        onRemove={(r) => deleteVendor(r.id).then(loadRules)}
-      />
+      <RuleSection kind="vendor" personId={selected} />
       </div>
     </div>
   );

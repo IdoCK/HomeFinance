@@ -1,3 +1,4 @@
+import { usePeriodData, PeriodFrame } from '../period-motion';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getOverview, type OverviewSeriesPoint } from '@/lib/api';
@@ -25,13 +26,14 @@ function latestAverage(points: OverviewSeriesPoint[]) {
 }
 
 export function CashflowHistory({data, money, choose}: Props) {
-  const [mode, setMode] = useViewState<Mode>('home:chart:'+data.person_id, modes[0]);
+  const [chosen, setMode] = useViewState<Mode>('home:chart:'+data.person_id, modes[0]);
+  const {data:mode, clock} = usePeriodData(chosen, chosen, String(data.person_id), "--measure-fill");
   const [hover, setHover] = useState<string>();
   const {person_id, display_currency, month} = data;
   const history = useQuery({
     queryKey:['trends',person_id,display_currency],
     queryFn:()=>getOverview({personId:person_id ?? undefined,display:display_currency}),
-    enabled:mode !== modes[0], staleTime:60000
+    enabled:chosen !== modes[0] || mode !== modes[0], staleTime:60000
   });
   // The series covers the entire ledger. Never use a later month to describe an earlier one.
   const points = (history.data?.series ?? []).filter(p=>p.month <= month);
@@ -52,9 +54,10 @@ export function CashflowHistory({data, money, choose}: Props) {
     <div className="ls-history-head">
       <h2>{mode}</h2>
       <div role="group" className="ls-view" aria-label="History measure">
-        {modes.map(m=><button key={m} aria-pressed={mode===m} onClick={()=>{setHover(undefined);setMode(m);}}>{m===modes[0]?'Cash flow':m}</button>)}
+        {modes.map(m=><button key={m} aria-pressed={chosen===m} onClick={()=>{setHover(undefined);setMode(m);}}>{m===modes[0]?'Cash flow':m}</button>)}
       </div>
     </div>
+    <PeriodFrame clock={clock}>
     {mode===modes[0] ? <MonthlyComparison series={data.series} currency={display_currency} money={money} selectedMonth={month} onSelect={choose}/> :
       history.isPending ? <p role="status">Loading history…</p> : history.isError ?
         <p role="alert">History unavailable. <button onClick={()=>history.refetch()}>Try again</button></p> :
@@ -77,5 +80,6 @@ export function CashflowHistory({data, money, choose}: Props) {
         </div>
         <p className="mh-note">Stripes mark partial months.{isRate && ' A dash means no rate is available.'}</p>
       </>}
+    </PeriodFrame>
   </section>;
 }

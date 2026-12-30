@@ -1,3 +1,4 @@
+import { withFeedback } from './operation-feedback';
 import { trackPersonaRead } from "./persona-reads";
 import type { Currency } from "@/lib/currency";
 import { notifyFinancialChange } from './financial-events';
@@ -24,14 +25,16 @@ export async function apiGet<T>(path: string, params: Record<string, string | nu
 
 export async function apiSend<T>(method: "POST" | "PATCH" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T> {
   if (isBrowserDemo) throw new Error('The browser demo is read-only');
-  const res = await fetch(`${BASE}${path}`, {
-    method,
-    headers: body === undefined ? {} : { "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
+  return withFeedback(method, path, async () => {
+    const res = await fetch(`${BASE}${path}`, {
+      method,
+      headers: body === undefined ? {} : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error(`${method} ${path} -> ${res.status}`);
+    if (!path.startsWith('/checklist/')) notifyFinancialChange();
+    return res.json() as Promise<T>;
   });
-  if (!res.ok) throw new Error(`${method} ${path} -> ${res.status}`);
-  notifyFinancialChange();
-  return res.json() as Promise<T>;
 }
 
 export type Person = { id: number; name: string };

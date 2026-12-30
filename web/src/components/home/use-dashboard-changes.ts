@@ -1,3 +1,5 @@
+import { toast } from 'sonner';
+import { isBrowserDemo } from '@/lib/browser-demo';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { layoutKey, saveLayout, type Layout, type SavedLayout } from './dashboard-layout';
 
@@ -13,9 +15,13 @@ export function useDashboardChanges() {
       client.setQueryData(queryKey, update);
       return {previous};
     },
-    onSuccess:(saved,{owner})=>{client.setQueryData(layoutKey(owner),saved);},
+    onSuccess:(saved,{owner})=>{
+      client.setQueryData(layoutKey(owner),saved);
+      toast.success(isBrowserDemo ? 'Demo layout updated' : 'Dashboard saved', {id:'dashboard'});
+    },
     onError:(_error,{owner},context)=>{
       const queryKey=layoutKey(owner);
+      toast.error('Could not save the dashboard', {id:'dashboard'});
       if(context?.previous) client.setQueryData(queryKey,context.previous);
       void client.invalidateQueries({queryKey});
     },

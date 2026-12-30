@@ -257,6 +257,15 @@ test('a delayed classification write cannot mutate the newly loaded scope', asyn
   expect(changed).toHaveBeenCalled();
 });
 
+test('a failed second leg still refreshes the ledger and identifies the affected side', async () => {
+  getTransferPairs.mockResolvedValueOnce([SCOPE_PAIR]);
+  updateTransaction.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('Failed'));
+  render(<Transactions />, { wrapper: MemoryRouter });
+  await userEvent.click(await screen.findByRole('button', { name: 'Exclude both' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('incoming transfer');
+  await waitFor(() => expect(getTransactions).toHaveBeenCalledTimes(2));
+});
+
 test('persisted transfer exclusions invalidate Home even when the follow-up read fails', async () => {
   getTransferPairs.mockResolvedValueOnce([SCOPE_PAIR]);
   const changed = vi.fn();
@@ -297,7 +306,7 @@ test.each([false, true])('column filters are always available and clear together
     expect(screen.queryByRole('button', { name: /more filters|hide filters/i })).toBeNull();
     expect(screen.queryByText(/filter individual columns|the raw checkbox/i)).toBeNull();
     expect(screen.queryByRole('region', { name: 'Transaction table' }) !== null).toBe(!narrow);
-    for (const name of ['Date', 'Description', 'Person', 'Category', 'Amount', 'Original', 'Classification', 'Raw']) {
+    for (const name of ['Date', 'Description', 'Person', 'Category', 'Amount', 'Original', 'Classification', 'Included']) {
       expect(screen.getByLabelText(`Search ${name} column`)).toBeVisible();
     }
     await userEvent.type(screen.getByLabelText('Search Original column'), 'ILS');
@@ -349,7 +358,7 @@ test("searches displayed amounts and classifications and combines column filters
   await userEvent.clear(global);
   await userEvent.type(screen.getByLabelText("Search Date column"), "2026-05");
   await userEvent.type(screen.getByLabelText("Search Original column"), "ILS");
-  await userEvent.type(screen.getByLabelText("Search Raw column"), "yes");
+  await userEvent.type(screen.getByLabelText("Search Included column"), "yes");
   expect(screen.getByText("Trader Joes")).toBeVisible();
   expect(screen.queryByText("Netflix")).toBeNull();
   expect(screen.queryByText("Paycheck")).toBeNull();

@@ -20,7 +20,7 @@ def _binding(item):
     return (item["person_id"], item.get("mapping_source_id") or 0, item.get("account_key"))
 
 
-def _linked(conn, binding):
+def linked_accounts(conn, binding):
     _, sid, key = binding
     if not key:
         return set()
@@ -43,7 +43,7 @@ def _linked(conn, binding):
 
 def destination(conn, binding, accounts, choices):
     owner, sid, key = binding
-    linked = _linked(conn, binding) | choices
+    linked = linked_accounts(conn, binding) | choices
     if len(linked) > 1:
         return None
     if linked:

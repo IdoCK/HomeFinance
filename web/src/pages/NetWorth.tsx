@@ -1,20 +1,20 @@
+import { Presence } from '@radix-ui/react-presence';
 import { useEffect, useRef, useState } from "react";
-import { CalendarPlus, ChevronLeft, ChevronRight, Trash2 } from "lucide-react";
-import { PersonaName } from "@/components/period-motion";
+import { CalendarPlus, Check, ChevronLeft, ChevronRight, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { PersonaName, PeriodFrame, usePeriodData } from "@/components/period-motion";
 import {
-  getNetWorth, getNetWorthProjection, getNetWorthGrowth, addAccount, updateAccountBalance,
+  getNetWorth, getNetWorthGrowth, addAccount, updateAccountBalance,
   deleteAccount, getReconciliation, getAccountHistory, getAccountImports, recordAccountSnapshot,
   populateFromStatements, type Account, type AccountSnapshot, type StatementImport,
-  type WorthMonth, type MonthlyPosition, type NetWorthData, type NetWorthProjection, type NetWorthGrowth, type ReconciliationResult,
+  type WorthMonth, type MonthlyPosition, type NetWorthData, type NetWorthGrowth, type ReconciliationResult,
 } from "@/lib/api";
 import { isBrowserDemo } from "@/lib/browser-demo";
 import { usePersona } from "@/lib/persona";
-import { personaInkForPerson } from "@/lib/persona-identity";
 import { useCurrency, type Currency } from "@/lib/currency";
-import { getAssumedReturn } from "@/lib/prefs";
 import { formatMoney } from "@/components/money";
 import { Sparkline } from "@/components/charts/sparkline";
-import { BalanceHistory, WorthHistory, WorthProjection } from '@/components/charts/worth-charts';
+import { BalanceHistory, WorthHistory } from '@/components/charts/worth-charts';
 import { Loading } from "@/components/loading";
 import { QuickBalances } from "@/components/new-worth/quick-balances";
 import "./NetWorth.css";
@@ -166,16 +166,17 @@ function nativeHistory(account: Account, snapshots: SnapshotResponse[]) {
   return [...dated.entries()].sort(([a], [b]) => a - b).map(([, point]) => point);
 }
 
-type Save = (request: Promise<unknown>, onSuccess?: () => void) => void;
+type Save = <T>(request: Promise<T>, onSuccess?: (result: T) => void, message?: string | null) => void;
+type Panel = "history" | "today" | "past" | "remove";
 
-function AccountRow({ a, owner, currency, revision, save, history, selected, select, position, asOf }: {
+function AccountRow({ a, owner, currency, save, history, panel, open, position, asOf, saving }: {
   position?: MonthlyPosition; asOf?: string;
-  a: Account; owner?: string; currency: Currency; revision: number; save: Save;
-  history: History; selected: boolean; select: (focusChart?: boolean) => void;
+  a: Account; owner?: string; currency: Currency; save: Save; saving: boolean;
+  history: History; panel?: Panel; open: (panel?: Panel) => void;
 }) {
-  const [managing, setManaging] = useState(false);
-  const original = a.original_balance === undefined ? a.balance : a.original_balance;
-  const native = a.currency || "USD";
+  const toggle = useRef<HTMLButtonElement>(null);
+  const native = accountCurrency(a);
+  const plot = usePeriodData(history, asOf ?? "latest", String(a.id));
   const name = a.name.toLowerCase();
   const kind = a.kind.replace("_", " ");
   const description = [
@@ -183,71 +184,136 @@ function AccountRow({ a, owner, currency, revision, save, history, selected, sel
     !name.includes(kind) && kind,
     a.is_asset ? "Asset" : "Debt",
   ].filter(Boolean).join(" · ");
+  const balance = asOf ? position?.balance : a.balance;
+  const detailsId = `nw-account-${a.id}`;
+  const closeEditor = () => {
+    open("history");
+    toggle.current?.focus({ preventScroll: true });
+  };
+
   return (
     <li className="nw-account">
-      <div className="nw-line">
-        <div className="nw-account-name">
-          <strong>{a.name}</strong>
-          <span className="nw-muted">{description}</span>
-          {position && <span className={position.status === "current" ? "nw-muted" : "nw-attention"}>
-            {position.status === "outdated" && "Outdated · "}
-            {position.date ? dateLabel(position.date) : "Missing balance"}
-            {position.source && position.source !== "legacy" && " · " + position.source}
-          </span>}
-        </div>
-        <button type="button" className="nw-history-link" aria-pressed={selected}
-          aria-label={`Show history for ${a.name}`} onClick={() => select(true)}>
-          {history && history.length >= 2 && history.every(p => Number.isFinite(p.balance)) &&
-            <span className="nw-spark">
-              <Sparkline values={history.map(s => s.balance)} height={28}
-                accent={a.is_asset ? "var(--pos)" : "var(--neg)"} ariaLabel={`${a.name} trend`} />
+      <div className="nw-row">
+        <button ref={toggle} type="button" className="nw-history-link" disabled={saving}
+          aria-expanded={!!panel} aria-controls={panel ? detailsId : undefined}
+          aria-label={`${panel ? "Hide" : "Show"} history for ${a.name}, ${description}, ${balance == null ? "Unavailable" : amount(balance, currency)}`}
+          onClick={() => open(panel ? undefined : "history")}>
+          <ChevronRight size={18} aria-hidden="true" className="nw-chevron" />
+          <span className="nw-account-name">
+            <strong>{a.name}</strong>
+            <span className="nw-muted">{description}</span>
+            {position && <span className={position.status === "current" ? "nw-muted" : "nw-attention"}>
+              {position.status === "outdated" && "Outdated · "}
+              {position.date ? dateLabel(position.date) : "Missing balance"}
+              {position.source && position.source !== "legacy" && " · " + position.source}
             </span>}
-          History
+          </span>
+          <PeriodFrame clock={plot.clock}>
+            {plot.data && plot.data.length >= 2 && plot.data.every(p => Number.isFinite(p.balance)) &&
+              <span className="nw-spark">
+                <Sparkline values={plot.data.map(s => s.balance)} height={28}
+                  accent={a.is_asset ? "var(--pos)" : "var(--neg)"} ariaLabel={a.name + " trend"} />
+              </span>}
+          </PeriodFrame>
+          <strong className="nw-amount">{balance == null ? "Unavailable" : amount(balance, currency)}</strong>
         </button>
-        {(asOf || isBrowserDemo || native !== currency) &&
-          <strong>{asOf ? position?.balance == null ? "Unavailable" : amount(position.balance, currency) : amount(a.balance, currency)}</strong>}
         {!isBrowserDemo && (
           <div className="nw-tools">
-            {!asOf && <label>
-              <input
-                type="number" min="0" step="0.01"
-                key={`${a.id}-${original}-${revision}`}
-                defaultValue={original ?? ""}
-                aria-label={`Balance for ${a.name}`}
-                onBlur={e => {
-                  const input = e.currentTarget;
-                  const next = input.valueAsNumber;
-                  if (!Number.isFinite(next) || next < 0) input.value = String(original ?? "");
-                  else if (next !== original) save(updateAccountBalance(a.id, next));
-                }}
-              />
-              {native}
-            </label>}
-            <button className="calm-button secondary" onClick={() => {
-              if (!managing) select();
-              setManaging(m => !m);
-            }} aria-label={`Update by date for ${a.name}`} aria-expanded={managing}>
-              <CalendarPlus size={16} aria-hidden="true" /> Update by date
-            </button>
-            {!asOf && <button className="nw-remove" onClick={() => save(deleteAccount(a.id))} aria-label={`Remove ${a.name} account`}>
-              <Trash2 size={16} aria-hidden="true" />
+            {!asOf && <button type="button" className="calm-button" disabled={saving}
+              onClick={() => open("today")} aria-label={`Update balance for ${a.name}`} aria-expanded={panel === "today"}>
+              Update balance
             </button>}
+            <button type="button" className="calm-button secondary" disabled={saving}
+              onClick={() => open("past")} aria-label={`Add past balance for ${a.name}`} aria-expanded={panel === "past"}>
+              <CalendarPlus size={16} aria-hidden="true" /> Add past balance
+            </button>
           </div>
         )}
       </div>
-      {!isBrowserDemo && managing && <ManagePanel a={a} asOf={asOf} save={save} onDone={() => {
-        select();
-        setManaging(false);
-      }} />}
+      <Presence present={!!panel}><div id={detailsId} className="nw-detail" data-open={!!panel} inert={!panel}>
+        {!isBrowserDemo && (panel === "today" || panel === "past") &&
+          <BalanceEditor key={panel} a={a} past={panel === "past"} asOf={asOf} history={history}
+            save={save} saving={saving} onDone={closeEditor} />}
+        <section className="nw-history" aria-label={`Balance history for ${a.name}`}>
+          <h3>Balance history · {native}{asOf && ` through ${dateLabel(asOf)}`}</h3>
+          {history === undefined ? <p className="nw-muted" role="status">Loading balance history…</p>
+            : history === null ? <p role="status">Could not load balance history.</p>
+            : <BalanceHistory snapshots={history} currency={native} name={a.name} />}
+          {isBrowserDemo && <p className="nw-muted">Read-only demo. Add dated balances in the desktop app.</p>}
+        </section>
+        {!isBrowserDemo && !asOf && panel === "history" &&
+          <button type="button" className="nw-remove" disabled={saving} onClick={() => open("remove")}
+            aria-label={`Remove ${a.name} account`}><Trash2 size={15} aria-hidden="true" /> Remove account</button>}
+        {!isBrowserDemo && panel === "remove" && <div className="nw-line nw-manage">
+          <strong>Remove {a.name} from your accounts?</strong>
+          <div className="nw-tools">
+            <button type="button" className="calm-button secondary" disabled={saving} onClick={closeEditor}>Cancel</button>
+            <button type="button" className="calm-button" disabled={saving}
+              onClick={() => save(deleteAccount(a.id), () => open(), `${a.name} removed`)}>Confirm removal</button>
+          </div>
+        </div>}
+      </div></Presence>
     </li>
   );
 }
 
-function ManagePanel({ a, save, onDone, asOf }: { a: Account; asOf?: string; save: Save; onDone: () => void }) {
-  const [snapDate, setSnapDate] = useState(asOf ?? "");
-  const [snapBal, setSnapBal] = useState("");
-  const [imports, setImports] = useState<StatementImport[]>([]);
-  const [picked, setPicked] = useState<Set<string>>(new Set());
+// A date input uses local calendar days, including around midnight and DST changes.
+function yesterday() {
+  const day = new Date();
+  day.setDate(day.getDate() - 1);
+  return [day.getFullYear(), String(day.getMonth() + 1).padStart(2, "0"), String(day.getDate()).padStart(2, "0")].join("-");
+}
+
+function BalanceEditor({ a, past, asOf, history, save, saving, onDone }: {
+  a: Account; past: boolean; asOf?: string; history: History;
+  save: Save; saving: boolean; onDone: () => void;
+}) {
+  const [date, setDate] = useState(asOf ?? "");
+  const original = a.original_balance;
+  const latest = yesterday();
+  const maxDate = asOf && asOf < latest ? asOf : latest;
+  const existing = past && history?.find(p => p.date.slice(0, 10) === date);
+
+  return (
+    <div className="nw-manage nw-editor" onKeyDown={e => {
+      if (e.key === "Escape" && !saving) onDone();
+    }}>
+      <strong>{past ? "Add a historical balance" : "Update today’s balance"} · {a.name}</strong>
+      <form className="nw-fields" onSubmit={event => {
+        event.preventDefault();
+        const raw = new FormData(event.currentTarget).get("balance");
+        const value = raw ? Number(raw) : NaN;
+        if (saving || !Number.isFinite(value) || value < 0 || (past && (!date || date > maxDate))) return;
+        if (past) {
+          save(recordAccountSnapshot(a.id, date, value), onDone,
+            `${a.name} · Historical balance saved for ${dateLabel(date)}`);
+        } else {
+          save(updateAccountBalance(a.id, value), onDone, `${a.name} · Today’s balance updated`);
+        }
+      }}>
+        {past && <label>Past date<input autoFocus required type="date" max={maxDate}
+          aria-label={`Snapshot date for ${a.name}`} value={date} onChange={e => setDate(e.target.value)} /></label>}
+        <label>{a.is_asset ? "Balance" : "Amount owed"} in {accountCurrency(a)}
+          <input autoFocus={!past} required type="number" name="balance" min="0" step="0.01"
+            defaultValue={past ? "" : original ?? ""} onFocus={e => e.target.select()}
+            aria-label={`${past ? "Snapshot balance" : "Balance"} for ${a.name}`} />
+        </label>
+        <button className="calm-button" disabled={saving}>
+          {past ? "Save past balance" : "Save today’s balance"}
+        </button>
+        <button type="button" className="calm-button secondary" disabled={saving} onClick={onDone}>Cancel</button>
+      </form>
+      {existing && <p role="status">Already recorded for {dateLabel(date)}: {amount(existing.balance, accountCurrency(a))}</p>}
+      {past && <StatementBalances a={a} save={save} saving={saving} onDone={onDone} />}
+    </div>
+  );
+}
+
+function StatementBalances({ a, save, saving, onDone }: {
+  a: Account; save: Save; saving: boolean; onDone: () => void;
+}) {
+  const [imports, setImports] = useState<StatementImport[]>();
+  const [picked, setPicked] = useState<string[]>([]);
   const [note, setNote] = useState("");
 
   useEffect(() => {
@@ -258,46 +324,42 @@ function ManagePanel({ a, save, onDone, asOf }: { a: Account; asOf?: string; sav
   }, [a.id]);
 
   const populate = () => {
-    save(populateFromStatements(a.id, [...picked]).then(result => {
-      if (result.recorded) onDone();
-      else if (result.skipped) setNote("Existing balances were preserved. No new dates to add.");
-      else setNote("These files have no running balances. Import a statement with a balance column.");
-    }));
+    setNote("");
+    save(populateFromStatements(a.id, picked), result => {
+      if (result.recorded) {
+        toast.success(`${a.name} · ${result.recorded} month-end ${result.recorded === 1 ? "balance" : "balances"} added`);
+        onDone();
+      } else {
+        const message = result.skipped ? "Existing balances preserved. No new dates to add."
+          : "No running balances found. Use a statement with a balance column.";
+        setNote(message);
+        toast.info(message);
+      }
+    }, null);
   };
 
+  if (!imports?.length) return note ? <p role="status">{note}</p> : null;
   return (
-    <div className="nw-manage">
-      <form className="nw-fields" onSubmit={event => {
-        event.preventDefault();
-        save(recordAccountSnapshot(a.id, snapDate, Number(snapBal)), onDone);
-      }}>
-        <label>Balance date<input required type="date" aria-label={`Snapshot date for ${a.name}`}
-          value={snapDate} onChange={e => setSnapDate(e.target.value)} /></label>
-        <label>Balance in {a.currency || "USD"}<input required type="number" step="0.01"
-          aria-label={`Snapshot balance for ${a.name}`} value={snapBal} onChange={e => setSnapBal(e.target.value)} /></label>
-        <button className="calm-button">Record balance</button>
-      </form>
-      <strong>Populate month-end balances from statements</strong>
-      {imports.length === 0 && !note && <p className="nw-muted">No statements for this owner.</p>}
+    <details className="nw-statements">
+      <summary>Add month-end balances from statements</summary>
+      <p className="nw-muted">Select statements for {a.name}. This checks all months in each file.</p>
       {imports.map(im => (
-        <label key={im.file_hash}>
-          <input type="checkbox" checked={picked.has(im.file_hash)} aria-label={`Use ${im.filename}`}
-            onChange={() => setPicked(prev => {
-              const next = new Set(prev);
-              if (next.has(im.file_hash)) next.delete(im.file_hash);
-              else next.add(im.file_hash);
-              return next;
-            })} />
-          {" "}{im.filename} · {im.count} rows
-        </label>
+        <button key={im.file_hash} type="button" disabled={saving} aria-pressed={picked.includes(im.file_hash)}
+          onClick={() => setPicked(prev => prev.includes(im.file_hash)
+            ? prev.filter(hash => hash !== im.file_hash) : [...prev, im.file_hash])}>
+          <span>{im.filename} · {im.count} rows</span>
+          {picked.includes(im.file_hash) && <Check size={16} aria-hidden="true" />}
+        </button>
       ))}
-      {imports.length > 0 && <button className="calm-button secondary" onClick={populate} disabled={!picked.size}>Populate</button>}
+      <button type="button" className="calm-button secondary" onClick={populate} disabled={saving || !picked.length}>
+        Add month-end balances
+      </button>
       {note && <p role="status">{note}</p>}
-    </div>
+    </details>
   );
 }
 
-function AddAccount({ save, personId, currency }: { save: Save; personId?: number; currency: Currency }) {
+function AddAccount({ save, personId, currency, saving }: { save: Save; saving: boolean; personId?: number; currency: Currency }) {
   const [adding, setAdding] = useState(false);
   const [kind, setKind] = useState("checking");
   const close = () => { setAdding(false); setKind("checking"); };
@@ -309,7 +371,7 @@ function AddAccount({ save, personId, currency }: { save: Save; personId?: numbe
       const name = String(fields.get("name")).trim();
       const balance = fields.get("balance") === "" ? null : Number(fields.get("balance"));
       if (name && (balance === null || (Number.isFinite(balance) && balance >= 0))) {
-        save(addAccount({ personId, name, kind, isAsset: isAssetKind(kind), balance, currency }), close);
+        save(addAccount({ personId, name, kind, isAsset: isAssetKind(kind), balance, currency }), close, `${name} added`);
       }
     }}>
       <label>Account name<input required name="name" placeholder="Account name" /></label>
@@ -319,7 +381,7 @@ function AddAccount({ save, personId, currency }: { save: Save; personId?: numbe
       <label>{isAssetKind(kind) ? "Balance" : "Debt"} in {currency}
         <input name="balance" placeholder="Optional" type="number" min="0" step="0.01" />
       </label>
-      <button className="calm-button">Add account</button>
+      <button className="calm-button" disabled={saving}>Add account</button>
       <button type="button" className="calm-button secondary" onClick={close}>Cancel</button>
     </form>
   );
@@ -357,15 +419,14 @@ export default function NetWorth() {
 }
 
 function WorthView({ personId, currency }: { personId?: number; currency: Currency }) {
-  const { label, people } = usePersona();
+  const { label } = usePersona();
   const [data, setData] = useState<NetWorthData | null>(null);
-  const [proj, setProj] = useState<NetWorthProjection | null>(null);
   const [growth, setGrowth] = useState<NetWorthGrowth | null>(null);
   const [recon, setRecon] = useState<ReconciliationResult | null>(null);
   const [revision, setRevision] = useState(0);
   const [chosenMonth, setChosenMonth] = useState<string>();
-  const [selectedId, setSelectedId] = useState<number>();
-  const historySelector = useRef<HTMLSelectElement>(null);
+  const [active, setActive] = useState<{ id: number; panel: Panel }>();
+  const [saving, setSaving] = useState(false);
   const [histories, setHistories] = useState<Record<number, History>>({});
   const [failed, setFailed] = useState(false);
   const [saveError, setSaveError] = useState(false);
@@ -386,8 +447,6 @@ function WorthView({ personId, currency }: { personId?: number; currency: Curren
       }
     }).catch(() => alive && setFailed(true));
     getNetWorthGrowth(params).then(value => alive && setGrowth(value)).catch(() => alive && setGrowth(null));
-    getNetWorthProjection({ ...params, annualReturn: getAssumedReturn() })
-      .then(value => alive && setProj(value)).catch(() => alive && setProj(null));
     if (!isBrowserDemo) {
       getReconciliation(personId).then(value => alive && setRecon(value)).catch(() => alive && setRecon(null));
     }
@@ -396,16 +455,20 @@ function WorthView({ personId, currency }: { personId?: number; currency: Curren
 
   const reload = () => {
     setFailed(false);
-    setProj(null);
     setGrowth(null);
     setRevision(n => n + 1);
   };
-  const save: Save = (request, onSuccess) => {
+  const save: Save = (request, onSuccess, message = "Account balances saved") => {
+    setSaving(true);
     setSaveError(false);
-    request.then(() => { onSuccess?.(); reload(); }).catch(() => {
-      setSaveError(true);
+    request.then(result => {
+      if (message) toast.success(message);
+      onSuccess?.(result);
       reload();
-    });
+    }, () => {
+      setSaveError(true);
+      toast.error("Could not save changes. Please try again.");
+    }).finally(() => setSaving(false));
   };
 
   if (failed) return (
@@ -422,77 +485,50 @@ function WorthView({ personId, currency }: { personId?: number; currency: Curren
   const snapshot = monthly[index];
   const historical = index < monthly.length - 1;
   const prior = monthly[index-1];
-  const sameAccounts = prior && prior.accounts.every((p,i) =>
-    (p.status === "missing") === (snapshot.accounts[i]?.status === "missing"));
+  const sameAccounts = prior && prior.accounts.length === snapshot.accounts.length &&
+    prior.accounts.every(p => snapshot.accounts.some(current =>
+      current.id === p.id && (current.status === "missing") === (p.status === "missing")));
   const delta = sameAccounts && Number.isFinite(prior.net) && Number.isFinite(snapshot?.net)
     ? Math.round((snapshot.net - prior.net) * 100) / 100 : null;
   const displayData = snapshot ? { ...data, summary: snapshot, trend: monthly.slice(0,index+1), delta } : data;
   const asOf = historical ? snapshot.date : undefined;
   const viewHistories = asOf ? Object.fromEntries(Object.entries(histories).map(([id, points]) =>
     [id, points?.filter(point => point.date <= asOf) ?? points])) : histories;
-  const hasTrend = (a: Account) => (histories[a.id]?.filter(s => Number.isFinite(s.balance)).length ?? 0) >= 2;
-  const selected = accounts.find(a => a.id === selectedId)
-    ?? accounts.find(a => a.is_asset && hasTrend(a)) ?? accounts.find(hasTrend)
-    ?? accounts.find(a => a.is_asset) ?? accounts[0];
-  const history = selected && viewHistories[selected.id];
   const hasBalances = accounts.length > 0 || trend.length > 0 || !!summary.assets || !!summary.liabilities;
-  const showProjection = proj && hasBalances && Number.isFinite(summary.net)
-    && proj.points.some(p => p.month > 0 && (p.linear !== 0 || p.compounding !== 0));
 
   return (
     <div className="nw-page">
       <header className="nw-line nw-heading">
-        {snapshot && <SnapshotPicker months={monthly} index={index} choose={setChosenMonth}/>}
+        {snapshot && <SnapshotPicker months={monthly} index={index} choose={date => { setActive(undefined); setSaveError(false); setChosenMonth(date); }}/>}
         <span><PersonaName>{label}</PersonaName> · {currency}{isBrowserDemo && " · Read only"}</span>
-        {!isBrowserDemo && <QuickBalances accounts={accounts} save={save} initialDate={asOf}/>}
+        {!isBrowserDemo && <QuickBalances accounts={accounts} histories={viewHistories} saving={saving} save={save} initialDate={asOf} />}
       </header>
-      {saveError && <p className="nw-loss" role="alert">Could not save the change. Check the balance and try again.</p>}
+      {saveError && <p className="nw-loss" role="alert">Could not save changes. Please try again.</p>}
       {hasBalances && <RecordedWorth data={displayData} snapshot={snapshot} historical={historical} growth={historical ? null : growth} currency={currency} />}
       <section className="frosted-card nw-card nw-accounts" aria-label="Account balances">
         <div className="nw-line">
           <h2>Account balances</h2>
-          {!historical && !isBrowserDemo && <AddAccount personId={personId} currency={currency} save={save} />}
+          {!historical && !isBrowserDemo && <AddAccount saving={saving} personId={personId} currency={currency} save={save} />}
         </div>
         {!historical && personId == null && split && split.length > 0 && (
           <dl className="nw-split" aria-label="Household breakdown">
             {split.map(s => (
               <div key={s.person_id ?? "shared"}>
-                <dt><i style={{ background: personaInkForPerson(s.person_id, people) }} />{s.name} <span>net</span></dt>
+                <dt>{s.name} <span>net</span></dt>
                 <dd>{amount(s.net, currency)}</dd>
               </div>
             ))}
           </dl>
         )}
-        {selected && (
-          <section className="nw-history" aria-label="Balance history">
-            <div className="nw-line">
-              <h3>Balance history · {accountCurrency(selected)}</h3>
-              <select ref={historySelector} aria-label="Account for balance history" value={selected.id}
-                onChange={event => setSelectedId(Number(event.target.value))}>
-                {accounts.map(a => {
-                  const owner = personId == null && split?.find(s => s.person_id === a.person_id)?.name;
-                  return <option key={a.id} value={a.id}>
-                    {a.name} · {owner ? owner + " · " : ""}{a.kind.replace("_", " ")} · {a.is_asset ? "Asset" : "Debt"}
-                  </option>;
-                })}
-              </select>
-            </div>
-            {history === undefined ? <p className="nw-muted" role="status">Loading balance history…</p>
-              : history === null ? <p role="status">Could not load balance history.</p>
-              : <BalanceHistory key={selected.id} snapshots={history} currency={accountCurrency(selected)} name={selected.name} />}
-            {isBrowserDemo && <p className="nw-muted">Read-only demo. Add dated balances in the desktop app.</p>}
-          </section>
-        )}
         {accounts.length ? (
           <ul>
             {accounts.map(a => (
-              <AccountRow key={a.id + (asOf ?? "")} position={snapshot?.accounts.find(row => row.id === a.id)} asOf={asOf} a={a} currency={currency} save={save} revision={revision}
-                history={viewHistories[a.id]} selected={a.id === selected.id} select={focusChart => {
-                  setSelectedId(a.id);
-                  if (focusChart && historySelector.current) {
-                    historySelector.current.focus({ preventScroll: true });
-                    historySelector.current.closest('.nw-history')?.scrollIntoView?.({ block: 'nearest' });
-                  }
+              <AccountRow key={a.id} a={a} position={snapshot?.accounts.find(row => row.id === a.id)}
+                asOf={asOf} currency={currency} save={save} saving={saving} history={viewHistories[a.id]}
+                panel={active?.id === a.id ? active.panel : undefined}
+                open={panel => {
+                  setSaveError(false);
+                  setActive(panel ? { id: a.id, panel } : undefined);
                 }}
                 owner={personId == null ? split?.find(s => s.person_id === a.person_id)?.name : undefined} />
             ))}
@@ -501,7 +537,6 @@ function WorthView({ personId, currency }: { personId?: number; currency: Curren
           <p className="nw-muted">{isBrowserDemo ? "No balances recorded for this profile." : "No accounts yet. Add one to start tracking net worth."}</p>
         )}
       </section>
-      {!historical && showProjection && <WorthProjection projection={proj} currency={currency} />}
       {!historical && hasBalances && Number.isFinite(summary.net) && growth && <Benchmarks growth={growth} currency={currency} />}
       {!historical && !isBrowserDemo && !!recon?.statements.length && <Reconciliation statements={recon.statements} />}
     </div>

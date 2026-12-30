@@ -66,27 +66,29 @@ test('keyboard drill-down shows only included merchants in descending order and 
   expect(slice).toHaveFocus();
 });
 
-test('round caps fit inside each slice even when adjacent tiny slices are highlighted', async () => {
+test('every resting slice has equal thickness and only the highlighted slice grows', async () => {
   render(<SpendingMix {...props(category('Food', 95), category('Gifts', 4), category('Books', .99), category('Art', .01))}/>);
   const ring = screen.getByRole('group', { name: /Spending by category/ });
   const targets = within(ring).getAllByRole('button');
-  const arcs = ring.querySelectorAll('circle[stroke-linecap="round"]:not(.mix-focus)');
+  const arcs = ring.querySelectorAll('.mix-slice');
   expect(arcs).toHaveLength(4);
+  const expectWidth = (arc: Element, active: boolean) => {
+    const path = arc.getAttribute('d')!;
+    expect(path).not.toContain('NaN');
+    // Check the circular outer and inner arcs, independently of corner rounding.
+    const radii = Array.from(path.matchAll(/A\s*([\d.]+),/g), m => Number(m[1]));
+    expect(radii).toEqual(expect.arrayContaining(active ? [65, 47] : [63.5, 48.5]));
+  };
+  arcs.forEach(arc => expectWidth(arc, false));
   for (const [i, target] of targets.entries()) {
     fireEvent.mouseEnter(target);
-    const arc = arcs[i];
-    const read = (node: Element, attr: string) => parseFloat(node.getAttribute(attr)!);
-    const sweep = read(target, 'stroke-dasharray');
-    const dash = read(arc, 'stroke-dasharray');
-    const width = read(arc, 'stroke-width');
-    expect(sweep).toBeCloseTo([95, 4, .99, .01][i] * 3.6);
-    expect(read(target, 'stroke-width')).toBeGreaterThanOrEqual(18);
-    expect(width).toBeGreaterThan(0);
-    expect(dash).toBeGreaterThan(0);
-    const caps = 2 * Math.asin(width / (2 * read(arc, 'r'))) * 180 / Math.PI;
-    expect(dash + caps).toBeLessThan(sweep);
+    expect(parseFloat(target.getAttribute('stroke-dasharray')!)).toBeCloseTo([95, 4, .99, .01][i] * 3.6);
+    arcs.forEach((arc,index) => expectWidth(arc, index === i));
+    fireEvent.mouseLeave(target);
+    expectWidth(arcs[i], false);
   }
   await userEvent.click(targets[3]);
+  expectWidth(screen.getByRole('dialog').querySelectorAll('.mix-slice')[3], true);
   expect(within(screen.getByRole('dialog')).getByRole('heading', { name: /Art/ })).toBeVisible();
 });
 
@@ -117,7 +119,7 @@ test('keeps the native dialog locked until its exit finishes, even on repeated d
 test('category history is newest first, with one chart and no duplicate table', async () => {
   const food = category('Food', 10);
   render(<SpendingMix {...props(food)}/>);
-  expect(screen.getByRole('group').querySelector('circle[stroke-linecap="round"]')).toHaveAttribute('stroke-dasharray', '360 360');
+  expect(screen.getByRole('group').querySelector('circle[role="button"]')).toHaveAttribute('stroke-dasharray', '360 360');
   await userEvent.click(screen.getByRole('button', { name: 'Food 100%' }));
   await userEvent.click(screen.getByText('Spending over time'));
   expect(screen.getByTestId('history')).toHaveTextContent('2026-03,2026-02,2026-01');
@@ -164,13 +166,14 @@ test('Hebrew rent merchants are excluded while utilities and unidentified housin
   expect(dialog.getByText(/including rent/)).toBeVisible();
 });
 
-test('grouped categories are ranked after filtering and hidden merchants stay out of the overlay', async () => {
+test('every positive category opens directly after filtering and hidden merchants stay out of the overlay', async () => {
   const input = props(housing, category('Food', 120), category('Travel', 100), category('Gifts', 60),
     category('Books', 40), category('Rent', 2200));
   render(<SpendingMix {...input}/>);
-  await userEvent.click(screen.getByRole('button', { name: 'Other categories 25%' }));
+  expect(screen.getAllByRole('button', { name: /%$/ })).toHaveLength(5);
+  expect(screen.queryByLabelText(/Other categories/)).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Books 10%' }));
   const dialog = within(screen.getByRole('dialog'));
-  await userEvent.click(dialog.getByRole('button', { name: /Books/ }));
   expect(dialog.getByText('10.0% of chart')).toBeVisible();
   await userEvent.click(dialog.getByRole('button', { name: 'All categories' }));
   expect(dialog.queryByRole('button', { name: /^Rent/ })).toBeNull();

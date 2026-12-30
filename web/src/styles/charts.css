@@ -1,0 +1,83 @@
+/* Animate only the marks. The same clocks also drive the displayed amounts. */
+@property --mark-entry {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1;
+}
+@keyframes fill-marks { from { --mark-entry: 0; } to { --mark-entry: 1; } }
+@keyframes empty-marks { to { --mark-entry: 0; } }
+
+@media (prefers-reduced-motion:no-preference) {
+  :is(.recharts-bar-rectangle .recharts-rectangle, .period-bar, .mh-change-track i,
+      .ls-year-bars button i, .calm-meter span, .ls-ring > svg, .period-pie .recharts-surface,
+      .recharts-line, .recharts-area, .recharts-reference-dot, .ct-line, .period-reveal) {
+    --progress: calc(var(--mark-entry, 1) * var(--period-fill, 1) * var(--measure-fill, 1) * var(--persona-fill, 1));
+  }
+  /* Recharts can replace its SVG paths during ordinary pointer movement.
+     Animate the stable container once so those paths cannot replay entry. */
+  :is(.recharts-responsive-container, .period-bar, .mh-change-track i, .ls-year-bars button i,
+      .calm-meter span, .ls-ring > svg, .ct-line, .period-reveal) {
+    animation: fill-marks .36s cubic-bezier(.25,.68,.24,1) both;
+  }
+  .recharts-bar-rectangle .recharts-rectangle, .ls-year-bars button i {
+    transform-box: fill-box;
+    transform-origin: center bottom;
+    transform: scaleY(var(--progress));
+  }
+  .recharts-bar-rectangle .recharts-rectangle.reverse, .ls-year-bars button i[data-negative=true] {
+    transform-origin: center top;
+  }
+  .period-horizontal .recharts-bar-rectangle .recharts-rectangle,
+  .period-bar, .mh-change-track i, .calm-meter span {
+    transform-origin: left center;
+    transform: scaleX(var(--progress));
+  }
+  .period-horizontal .recharts-bar-rectangle .recharts-rectangle.reverse,
+  .period-bar.reverse, .mh-change-track i[data-direction=down] { transform-origin: right center; }
+
+  /* A sweep from twelve o'clock contracts in reverse when the clock decreases. */
+  .ls-ring > svg, .period-pie .recharts-surface {
+    mask-image: conic-gradient(#000 0turn calc(var(--progress) * 1turn), transparent 0turn);
+  }
+  .recharts-line, .recharts-area, .recharts-reference-dot, .ct-line {
+    transform-origin: center var(--plot-zero, 100%);
+    transform: scaleY(var(--progress));
+  }
+  .period-reveal { clip-path: inset(0 calc((1 - var(--progress)) * 100%) 0 0); }
+  :is(.ct-dialog,.mix-dialog)[data-state=closed] :is(.ls-ring > svg,.ct-line,.recharts-responsive-container),
+  .nw-detail[data-open=false] .recharts-responsive-container {
+    animation: empty-marks .125s ease-in both;
+  }
+
+  /* On navigation the old route is already unmounted. Animate its captured
+     marks independently of the page, without delaying the next route. */
+  @supports (view-transition-class: chart-pie) {
+    html:not([data-persona-switch]) .calm-main :is(.ls-ring > svg, .period-pie .recharts-surface) {
+      view-transition-name: match-element;
+      view-transition-class: chart-pie;
+    }
+    html:not([data-persona-switch]) .calm-main :is(.ct-line,.ls-year-bars button i,
+      .recharts-responsive-container:not(.period-pie *,.period-horizontal *)) {
+      view-transition-name: match-element;
+      view-transition-class: chart-plot;
+    }
+    html:not([data-persona-switch]) .calm-main :is(.period-bar,.mh-change-track i) {
+      view-transition-name: match-element;
+      view-transition-class: chart-bar;
+    }
+    ::view-transition-old(*.chart-bar):only-child {
+      transform-origin: left;
+      animation: collapse-bar .16s ease-in both;
+    }
+    @keyframes collapse-bar { to { transform:scaleX(0); opacity:0; } }
+    ::view-transition-old(*.chart-pie):only-child {
+      animation: empty-marks .17s ease-in both;
+      mask-image: conic-gradient(#000 0turn calc(var(--mark-entry) * 1turn), transparent 0turn);
+    }
+    ::view-transition-old(*.chart-plot):only-child {
+      transform-origin: bottom;
+      animation: collapse-plot .16s ease-in both;
+    }
+    @keyframes collapse-plot { to { transform:scaleY(0); opacity:0; } }
+  }
+}

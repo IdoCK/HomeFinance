@@ -198,6 +198,20 @@ def init_db():
                 updated_at  TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS checklist_tasks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                person_id INTEGER NOT NULL, name TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS checklist_hidden (
+                person_id INTEGER NOT NULL, account_id INTEGER NOT NULL,
+                PRIMARY KEY (person_id, account_id)
+            );
+            CREATE TABLE IF NOT EXISTS checklist_marks (
+                person_id INTEGER NOT NULL, item TEXT NOT NULL, month TEXT NOT NULL,
+                done INTEGER NOT NULL, source TEXT NOT NULL,
+                PRIMARY KEY (person_id, item, month)
+            );
+
             CREATE TABLE IF NOT EXISTS balance_snapshots (
                 id          INTEGER PRIMARY KEY AUTOINCREMENT,
                 account_id  INTEGER NOT NULL,
@@ -873,6 +887,9 @@ def _record_balance(conn, account_id, day, balance, source):
         """INSERT INTO balance_snapshots(account_id, date, balance, currency) VALUES (?,?,?,?)
            ON CONFLICT(account_id, date) DO UPDATE SET balance=excluded.balance, currency=excluded.currency""",
         (account_id, day, float(balance), account["currency"]))
+    # A new observation supersedes a manual uncheck for this month only.
+    conn.execute("DELETE FROM checklist_marks WHERE item=? AND month=? AND done=0",
+                 (f"a{account_id}", day[:7]))
     conn.execute("INSERT OR REPLACE INTO balance_origins(account_id,date,source) VALUES (?,?,?)",
                  (account_id, day, source))
     conn.execute(
@@ -924,6 +941,8 @@ def delete_account(account_id):
     with get_conn() as conn:
         conn.execute("DELETE FROM balance_origins WHERE account_id=?", (account_id,))
         conn.execute("DELETE FROM balance_snapshots WHERE account_id=?", (account_id,))
+        conn.execute("DELETE FROM checklist_hidden WHERE account_id=?", (account_id,))
+        conn.execute("DELETE FROM checklist_marks WHERE item=?", (f"a{account_id}",))
         conn.execute("DELETE FROM accounts WHERE id=?", (account_id,))
 
 

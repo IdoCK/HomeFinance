@@ -24,23 +24,23 @@ async function openEditor(initialDate?: string) {
     void request.then(success, () => {});
   });
   render(<QuickBalances accounts={accounts} save={save} initialDate={initialDate} />);
-  const trigger = screen.getByRole("button", { name: "Update values" });
+  const trigger = screen.getByRole("button", { name: initialDate ? "Add past balances" : "Update balances" });
   await user.click(trigger);
   return { user, save, trigger, inputs: screen.getAllByRole("spinbutton"),
-    date: screen.getByLabelText("Date"), submit: screen.getByRole("button", { name: "Save" }) };
+    submit: screen.getByRole("button", { name: initialDate ? "Save to history" : "Update today" }) };
 }
 
 test("Enter advances through native amounts and Save sends one batch including a confirmation and zero", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 1, 24));
   vi.mocked(apiSend).mockResolvedValue({ ok: true });
-  const { user, save, inputs, date, submit, trigger } = await openEditor();
+  const { user, save, inputs, submit, trigger } = await openEditor();
   expect(screen.getByText("1,200.00")).toBeVisible();
-  expect(inputs[0]).toHaveAccessibleName("New value for Cash in ILS");
+  expect(inputs[0]).toHaveAccessibleName("Today’s balance for Cash in ILS");
   expect(inputs[0]).toHaveAccessibleDescription("Current 1,200.00");
   expect(inputs[1]).toHaveAccessibleDescription("Current Unavailable");
   expect(inputs[2]).toHaveAccessibleDescription("Current Unavailable");
-  expect(inputs[2]).toHaveAccessibleName("New value for Card in USD");
+  expect(inputs[2]).toHaveAccessibleName("Today’s balance for Card in USD");
   expect(screen.getByText(/Debt/)).toBeVisible();
   expect(inputs[0]).toHaveFocus();
   expect(submit).toBeDisabled();
@@ -49,15 +49,13 @@ test("Enter advances through native amounts and Save sends one batch including a
   await user.keyboard("{Enter}0{Enter}");
   expect(submit).toHaveFocus();
   expect(apiSend).not.toHaveBeenCalled();
-  await user.clear(date);
-  expect(submit).toBeDisabled();
-  await user.type(date, "2026-02-23");
+  expect(screen.queryByLabelText("Past date")).toBeNull();
   await user.click(submit);
   expect(apiSend).toHaveBeenCalledExactlyOnceWith("POST", "/networth/balances", {
-    date: "2026-02-23",
+    date: "2026-02-24",
     balances: [{ account_id: 7, balance: 1200 }, { account_id: 9, balance: 0 }],
   });
-  expect(save).toHaveBeenCalledExactlyOnceWith(vi.mocked(apiSend).mock.results[0].value, expect.any(Function));
+  expect(save).toHaveBeenCalledExactlyOnceWith(vi.mocked(apiSend).mock.results[0].value, expect.any(Function), "2 balances updated for today");
   await waitFor(() => expect(trigger).toHaveFocus());
 });
 
@@ -65,9 +63,10 @@ test("history can prefill month end, while future dates cannot be submitted", as
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 2, 1, 0, 5));
   vi.mocked(apiSend).mockResolvedValue({ ok: true });
-  const { user, date, inputs, submit } = await openEditor("2026-02-28");
+  const { user, inputs, submit } = await openEditor("2026-02-28");
+  const date = screen.getByLabelText("Past date");
   expect(date).toHaveValue("2026-02-28");
-  expect(date).toHaveAttribute("max", "2026-03-01");
+  expect(date).toHaveAttribute("max", "2026-02-28");
   await user.type(inputs[1], "42");
   await user.clear(date);
   await user.type(date, "2026-03-02");
@@ -84,13 +83,13 @@ test("history can prefill month end, while future dates cannot be submitted", as
 test("opening uses the local calendar day and cancel discards drafts", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 1, 24, 0, 5));
-  const { user, date, trigger } = await openEditor();
-  expect(date).toHaveValue("2026-02-24");
+  const { user, trigger } = await openEditor();
+  expect(screen.getByText("Feb 24, 2026")).toBeVisible();
   await user.keyboard("12.34{Escape}");
   await waitFor(() => expect(trigger).toHaveFocus());
   vi.setSystemTime(new Date(2026, 1, 25, 23, 55));
   await user.click(trigger);
-  expect(screen.getByLabelText("Date")).toHaveValue("2026-02-25");
+  expect(screen.getByText("Feb 25, 2026")).toBeVisible();
   expect(screen.getAllByRole("spinbutton")[0]).toHaveValue(null);
   expect(apiSend).not.toHaveBeenCalled();
 });
@@ -126,5 +125,16 @@ test("reuse copies a native amount without committing changes", async () => {
   await user.click(screen.getByRole("button", {name:"Reuse current value for Cash"}));
   expect(inputs[0]).toHaveValue(1200);
   expect(submit).toBeEnabled();
+  expect(apiSend).not.toHaveBeenCalled();
+});
+
+test("today and past dates keep separate drafts", async () => {
+  const { user, inputs } = await openEditor();
+  await user.type(inputs[0], "17");
+  await user.click(screen.getByRole("button", { name: "Add past balances" }));
+  expect(inputs[0]).toHaveValue(null);
+  await user.type(inputs[0], "8");
+  await user.click(screen.getByRole("button", { name: "Back to today" }));
+  expect(inputs[0]).toHaveValue(17);
   expect(apiSend).not.toHaveBeenCalled();
 });

@@ -39,3 +39,11 @@ export async function saveLayout(personId: number | undefined, body: SavedLayout
   if (!response.ok) throw new Error('Could not save the dashboard. Try again.');
   return response.json();
 }
+
+// Reordering preserves the mounted card, including focus and chart state.
+export function widgetKey(widgets: Widget[], index: number) {
+  const identity = (item: Widget) => item.kind === 'metric'
+    ? [item.metric, item.category, item.chart].join(':') : item.kind;
+  const id = identity(widgets[index]);
+  return id + ':' + widgets.slice(0, index).filter(item => identity(item) === id).length;
+}

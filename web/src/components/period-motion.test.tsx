@@ -1,6 +1,6 @@
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { Count, PeriodFrame, usePeriodData } from "./period-motion";
+import { Count, PeriodFrame, usePeriodData, EXIT_MS, ENTER_MS } from "./period-motion";
 
 function Balance({ month, amount, scope = "household" }: { month: string; amount: number | null; scope?: string }) {
   const { data, clock } = usePeriodData(amount, month, scope);
@@ -29,15 +29,15 @@ test("reaches zero before counting to the latest signed target during rapid mont
   const page = render(<Balance month="09" amount={120} />);
   const amount = () => Number(screen.getByRole("status").textContent);
   page.rerender(<Balance month="10" amount={400} />);
-  next(40);
+  next(EXIT_MS / 2);
   expect(amount()).toBe(60);
   page.rerender(<Balance month="11" amount={-80} />);
   expect(amount()).toBe(60);
-  next(40);
+  next(EXIT_MS / 2);
   expect(amount()).toBe(0);
-  next(90);
+  next(ENTER_MS / 2);
   expect(amount()).toBe(-40);
-  next(90);
+  next(ENTER_MS / 2);
   expect(amount()).toBe(-80);
 });
 

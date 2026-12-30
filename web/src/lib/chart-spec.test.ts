@@ -48,8 +48,8 @@ describe("resolveChart", () => {
       ...sources, overview: {...sources.overview!, by_category},
     });
     if (r.shape !== "category") throw new Error("expected categories");
-    expect(r.items).toHaveLength(8);
-    expect(r.items.at(-1)).toEqual({name:"Other", value:6});
+    expect(r.items).toHaveLength(10);
+    expect(r.items.at(-1)).toEqual({name:"Item 0", value:1});
     expect(r.items.reduce((n,item) => n + item.value, 0)).toBe(55);
   });
 

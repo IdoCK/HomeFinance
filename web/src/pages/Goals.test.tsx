@@ -11,13 +11,15 @@ const getGoals = vi.fn().mockResolvedValue([
   { id: 2, person_id: 1, name: "Vacation", target_amount: 5000, saved_amount: 5000, target_date: null, horizon: "short", notes: "", percent: 100, monthly_needed: null },
 ]);
 
+let currency = "USD";
+let personId = 1;
 vi.mock("@/lib/currency", () => ({
-  useCurrency: () => ({ currency: "USD", setCurrency: () => {}, symbol: "$", format: (n: number) => `$${n}` }),
+  useCurrency: () => ({ currency, setCurrency: () => {}, symbol: "$", format: (n: number) => `$${n}` }),
   getActiveCurrency: () => "USD",
 }));
 vi.mock("@/lib/persona", () => ({
   usePersona: () => ({
-    persona: "you", personId: 1, label: "Ada",
+    persona: "you", personId, label: "Ada",
     people: [{ id: 1, name: "Ada" }, { id: 2, name: "Mara" }], setPersona: () => {},
   }),
 }));
@@ -31,7 +33,7 @@ vi.mock("@/lib/api", () => ({
 
 import Goals from "./Goals";
 
-afterEach(() => { addGoal.mockClear(); updateGoalSaved.mockClear(); updateGoalNotes.mockClear(); deleteGoal.mockClear(); });
+afterEach(() => { currency = "USD"; personId = 1; addGoal.mockClear(); updateGoalSaved.mockClear(); updateGoalNotes.mockClear(); deleteGoal.mockClear(); });
 
 test("renders goals with progress", async () => {
   render(<Goals />);
@@ -86,4 +88,26 @@ test("clearing a saved amount does not erase progress", async () => {
   await userEvent.tab();
   expect(updateGoalSaved).not.toHaveBeenCalled();
   expect(input).toHaveValue(2500);
+});
+
+test("an unsuccessful read offers retry and only a successful empty result shows no goals", async () => {
+  getGoals.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce([]);
+  render(<Goals />);
+  expect(screen.queryByText(/no goals yet/i)).toBeNull();
+  expect(await screen.findByRole("alert")).toBeVisible();
+  expect(screen.queryByText(/no goals yet/i)).toBeNull();
+  await userEvent.click(screen.getByText("Try again"));
+  expect(await screen.findByText(/no goals yet/i)).toBeVisible();
+});
+
+test.each(["person", "currency"])("changing %s hides previous goal balances immediately", async change => {
+  const view = render(<Goals />);
+  await screen.findByDisplayValue("2500");
+  getGoals.mockReturnValueOnce(new Promise(() => {}));
+  if (change === "person") personId = 2;
+  else currency = "ILS";
+  view.rerender(<Goals />);
+  expect(screen.queryByDisplayValue("2500")).toBeNull();
+  expect(screen.queryByText(/no goals yet/i)).toBeNull();
+  expect(screen.getByRole("status")).toHaveTextContent(/loading/i);
 });
